@@ -1,0 +1,501 @@
+\chapter{Results}
+\label{sec:Results}
+
+The investigations into the performance of the changes aimed at reducing the number of kernel calls were carried out using NVIDIA Nsight Systems~\cite{nvidia_nsight}, focusing primarily on GPU bottlenecks.
+The analyses were conducted initially on the \texttt{cbToy} mini-app \cite{nisha_smallkernels}, with particular focus on the number of kernel launches in line with the primary objective of this work. We then carried out investigations on the qeToy mini-app, described in chapter ~\ref{ch:miniapps}
+
+These investigations first examined the number of GPU kernel launches on test cases with one $k$-point per group (one k-point per group/slot). This configuration is essentially equivalent to serial execution and provides important insight into both the number of CUDA kernel calls instantiated by NVIDIA's batched math library functions and the degree of device work fragmentation. The evaluation spans multiple stages of development across several commits on the same branch. Broadly, the changes began with a batched diagonalizer, followed by batched \texttt{zgemm} calls, batched FFTs, and subsequent refinements.
+
+Specifically, data were collected for key development commits (steps): Step~A, corresponding to the prior baseline; Step~B2, related to the implementation of batched diagonalization and batched \texttt{zgemm} calls on the device; Step~C1, corresponding to batching the computation of the Hamiltonian applied to the wavefunctions ($H\psi$) via batched cuFFT across each energy band; Step~C2, which introduced a batched diagonalizer using the NVIDIA \texttt{cusolverDnXsyevBatched()} API; Step~D, which replaced the per-band batched FFT loop with a loop folded over packed columns; and Step E4, which added batching for $G\psi$ along with further root reordering improvements (ending part of Section ~\ref{sec:improv}). In the next section we will describe the primary result obtained for the cbToy mini-app. The results corresponding to the described steps, were retrieved for the cbToy mini-app; on the other hand, further milestones were introduced specifically for the qeToy mini-app. In particular, these further commits are reported as: v1.1 (or v1.0), corresponding to the Step E4 described above and reported as v1.0 when applied to cbToy and as v1.1 when applied to qeToy; v2.0, related to the commit for the converted code from a thread/stream for each k-point (multi-thread) structure to a single thread for each k-point group/slot (see Section ~\ref{sec:convers}); Stage B, related to the further batching improvements implemented for the single thread structure (see Section ~\ref{sec:batchingimprov}).
+
+A summary of key milestones described above is reported in table ~\ref{tab:milestonesinfo}.
+
+\begin{table}[htbp]
+\centering
+\caption{Milestones information summary}
+\label{tab:milestonesinfo}
+\begin{tabular}{lp{5.2cm}ll}
+\hline
+Step & Changes & Commit & Code structure \\
+\hline
+A & before any batching & 92c51c6 & 1 thread per k-point\\
+B2 & \texttt{cegterg} batched: diagonalisation and ZGEMM & fc0eebc & 1 thread per k-point\\
+C1 & + $H\psi$ and cuFFT batched across k-points & 3c66e19 & 1 thread per k-point\\
+C2 & + batched cuSOLVER Xsyev API & 8356612 & 1 thread per k-point\\
+D & + band loop folded in packed FFT columns & 8cb86e0 & 1 thread per k-point\\
+E4 (v1.0, v1.1) & + reordering and $G\psi$ changes & 637393b & 1 thread per k-point\\
+v2.0 & conversion from multi-thread to single-thread structure & 2c19288 & 1 thread per k-point slot\\
+Stage B & slot-batching for OpenACC kernels & 5eb35ed & 1 thread per k-point slot\\
+\hline
+\end{tabular}
+\end{table}
+
+
+
+\section{cbToy mini-app results}
+
+The results presented for the cbToy mini-app were obtained on the DGX Spark system, equipped with the NVIDIA GB10 Grace Blackwell Superchip. The benchmark was run on a Silicon crystal system for two configurations: \texttt{ncell} equal to 2 (64 bands and 44 k-points formed from four copies of an 11 k-point set) and \texttt{ncell} equal to 3 (216 bands and 11 k-points). The energy cutoff was set to 14~Ry, the \texttt{david} parameter to 2 and 4, and the number of k-points per group (\texttt{nk\_batches}) to 1, 4, and 11. The test configurations are summarized in Table~\ref{tab:tests_summary}:
+
+\begin{table}[htbp]
+  \centering
+  \caption{Summary of the input data for the tests.}
+  \label{tab:tests_summary}
+  \begin{tabular}{lll}
+    \toprule
+    \textbf{Parameter} & \textbf{Test 1} & \textbf{Test 2} \\
+    \midrule
+    \texttt{ncell} & 2 & 3 \\
+    \texttt{david} & 2, 4 & 2, 4 \\
+    \texttt{nk\_batches} & 1, 4, 11 & 1, 4, 11 \\
+    \texttt{nbnd} & 64 & 216 \\
+    \texttt{ecutwfc} & 14~Ry & 14~Ry \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+
+\subsection{Kernel count analysis}
+
+\subsubsection{One k-point per group}
+
+Table~\ref{tab:kernelaunches} reports the results for one $k$-point per group with both \texttt{ncell} and \texttt{david} equal to two. The total number of kernel launches is divided by the total number of $k$-points to normalize across $k$-points and account for variations in Davidson convergence time and iteration count from one $k$-point to another. Consequently, the values per $k$-point represent averages rather than individual measurements for each $k$-point. Furthermore, for \texttt{ncell} equal to two, we ran the benchmark across four sets of 11 $k$-points so that the kernel-count analysis would not be skewed by specific $k$-point behavior and would reflect generic $k$-points as closely as possible.
+
+\begin{table}[htbp]
+\centering
+\caption{GPU kernel launches per k-point across milestones.}
+\label{tab:kernelaunches}
+\begin{tabular}{lp{6.5cm}r}
+\hline
+Step & Changes & 1 k-pt/group \\
+\hline
+A & before any batching & 14,712 \\
+B2 & \texttt{cegterg} batched: diagonalisation and ZGEMM & 12,860 \\
+C1 & + $H\psi$ and cuFFT batched across k-points & 12,944 \\
+C2 & + batched cuSOLVER Xsyev API & 15,108 \\
+D & + band loop folded in packed FFT columns & 8,709 \\
+E4 & + reordering and $G\psi$ changes & 7,140 \\
+\hline
+\end{tabular}
+\end{table}
+
+
+
+We can see that number of kernel launches decreases of about the 13 $\%$ from the step A thanks to the diagonalization batched API and the batched Zgemm. It is possible to observe a change in the distribution of kernels by observing the following figures, obtained with the use of NVIDIA Nsight Systems together with an instrumentation made through NVTX revealed the principal parts of the code \cite{nvidia_nsight} \cite{nvidia_nvtx}. The focus is on the call to the eigenvalue solver for the reduced Hamiltonian. The old version of the code (step A), figures ~\ref{fig:old_code1} and ~\ref{fig:old_code2}, is characterized by several kernel calls between \texttt{cudaMemcpyAsync()} blocks, that enqueue an asynchronous memory copy between host and device. In figure ~\ref{fig:old_code2} we do a zoom of the multiple kernel calls that are principally \texttt{ormtr\_gemv} and \texttt{ormtr\_gerc}, referred to LAPACK matrix tranformations with respectively matrix-vector product and update with conjugate transpose. On the other hand, for the step B2 version of the code, we see more \texttt{cudaMemcpyAsync()} blocks (figure ~\ref{fig:stepb1}), although the number of CUDA kernels between them is smaller (figure ~\ref{fig:stepb2}). These kernels are primarily related to rotation routines together with the Jacobi method, since the API applied at this stage was the \texttt{cusolverDnZheevjBatched()}.
+
+\vspace{1em}
+
+\begin{figure}
+     \centering
+     \includegraphics[width=1\textwidth]{images/ncell2_david2_nk1_OLD.png}
+     \caption{Old code (step A) Nsight system. 1 k-point per group. 7 ms windows. The \texttt{cudaMemCpy} CUDA calls are observale in the \texttt{cdiaghg()} call.}
+     \label{fig:old_code1}
+%\end{figure}
+
+\vspace{0.5em}
+
+%\begin{figure}
+    \centering
+    \includegraphics[width=1\textwidth]{images/ncell2_david2_nk1_OLD_partic.png}
+    \caption{Old code (step A) Nsight system. 1 k-point per group. 1 ms windows. Several CUDA calls are observale in the \texttt{cdiaghg()} call.}
+    \label{fig:old_code2}
+\end{figure}
+
+\begin{figure}
+    \centering
+    \includegraphics[width=1\textwidth]{images/ncell2_david2_nk1_step_B2.png}
+    \caption{Step B2 code - Nsight system. 1 k-point per group. 80 ms window. The \texttt{cudaMemCpy} CUDA calls are observale in the \texttt{cdiaghg()} call related to the jacobi batched diagonalizer.}
+    \label{fig:stepb1}
+\end{figure}
+
+\begin{figure}
+     \centering
+     \includegraphics[width=1\textwidth]{images/ncell2_david2_nk1_stepB2_partic.png}
+     \caption{Step B2 code - Nsight system. 1 k-point per group. 0.1 ms window. Several LAPACK tranformation kernel calls are observable \texttt{cdiaghg()} call.}
+     \label{fig:stepb2}
+\end{figure}
+
+The further changes in the code lead to the version of the step C1, characterized by a slight increase in the number of kernel calls.
+
+At the step C2 it is possible to note a consistent increase in the number of kernel calls. This can be related to the several cuBLAS math routine calls instantiated by the batched API \texttt{cusolverDnXsyevBatched} and to the divide-and-conquer routines from cuSOLVER. In figure ~\ref{fig:stepc2} it is shown the diagonalizer part, in which it evident the \texttt{cuCtxSynchronize} block, inserted to block the CPU threads for the synchronization. Figure ~\ref{fig:stepc21} depicts a zoom over the many GPU kernels, corresponding primarily to \texttt{ormtr\_gemv}, \texttt{ormtr\_gerc} and divide-and conquer GPU kernels like \texttt{steqr\_ker}, \texttt{scale\_max} and \texttt{laed2\_par}. 
+
+\begin{figure}
+     \centering
+     \includegraphics[width=1\textwidth]{images/ncell2_david2_nk1_step_C2_new1.png}
+     \caption{Step C2 code - Nsight system. 1 k-point per group. 2 ms window. Is is possible to observe many CUDA calls in the \texttt{cdiaghg()} call. }
+     \label{fig:stepc2}
+%\end{figure}
+
+\vspace{0.5em}
+
+%\begin{figure}
+     \centering
+     \includegraphics[width=1\textwidth]{images/ncell2_david2_nk1_step_C2_new2.png}
+     \caption{Step C2 code - Nsight system. 1 k-point per group. 0.3 ms window. It is possible several CUDA kernels. }
+     \label{fig:stepc21}
+\end{figure}
+
+
+
+The implementation of the folded batched FFT calls on the energy bands lead to a major reduction in the total number of kernel calls removing the 42 $\%$ of the launches of C2. In the figure ~\ref{fig:stepd} it is possible to observe the part, within a call to the Davidson subroutine \texttt{cegterg()}, related to $H\psi$ and to the cuFFT. It is evident the presence of a \texttt{cudaDeviceSynchronize} block also in this case. 
+
+
+\begin{figure}
+     \centering
+     \includegraphics[width=1\textwidth]{images/ncell2_david2_nk1_step_D.png}
+     \caption{Step D code - Nsight system. 1 k-point per group. 2 ms window. It is evident the presence of long waiting blocks in the $H\psi$ block.}
+     \label{fig:stepd}
+\end{figure}
+
+
+Eventually, the step E4 represents the maximum decrease in total number of kernel launch with a reduction of the 18 $\%$ compared to the Step D, towards a number equal to 7140. This can be related not only to the batched $G\psi$, but also to the reordering changes implemented. 
+
+
+It is important to observe how the kernel calls are distributed among the different computations and tasks performed by both CUDA kernels and OpenACC for each of the development steps. In particular, the table ~\ref{tab:kpoint_breakdown} summarizes the data:
+
+\begin{table}[htbp]
+  \centering
+  \setlength{\tabcolsep}{2.7pt}
+  \caption{Breakdown per k-point (1 per group) across configurations and commits.}
+  \label{tab:kpoint_breakdown}
+  \begin{tabular}{lrrrrrr}
+    \toprule
+    \textbf{per k-point, 1 per group} &
+    \textbf{A} &
+    \textbf{B2} &
+    \textbf{C1} &
+    \textbf{C2} &
+    \textbf{D} &
+    \textbf{E4} \\
+    \midrule
+    cuFFT & 4,145 & 4,145 & 4,145 & 4,145 & 754 & 394 \\
+    cuBLAS & 2,708 & 540 & 540 & 2,850 & 2,850 & 2,850 \\
+    cuSOLVER & 617 & 1,036 & 1,036 & 766 & 766 & 766 \\
+    cegterg (OpenACC) & 0 & 1,117 & 1,201 & 1,191 & 1,193 & 300 \\
+    $H\psi$ / $G\_psi$ (OpenACC) & 2,783 & 2,783 & 2,783 & 2,783 & 356 & 104 \\
+    other OpenACC & 1,792 & 768 & 768 & 768 & 184 & 121 \\
+    other library / CUDA & 2,667 & 2,470 & 2,470 & 2,604 & 2,604 & 2,604 \\
+    \midrule
+    \textbf{total} & \textbf{14,712} & \textbf{12,860} & \textbf{12,944} & \textbf{15,108} & \textbf{8,709} & \textbf{7,140} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+
+The total cuFFT part can be obtained by summing the cuFFT and the $H\psi$ / $G\_psi$ (OpenACC). It is possible to see that the cuFFT part keeps its number of kernel launches constant up to the step D, in which the batched cuFFT through a loop over the energy bands was removed and replaced with a loop folded in packed columns which decreases consistently the number of kernels with a total reduction from 6928 to 1117 (84 $\%$). In the passage from the step D to the step E4 we still observe a decrease in the kernel launches for both the parts of the cuFFT. 
+
+We can also observe the increase in number of kernel runs for the cuBLAS part from step C1 to step C2 (from 540 to 2850): this coincides with the introduction of the batched function \texttt{cusolverDnXsyevBatched()} and it is a numerical confirmation of the major number of cuBLAS operations executed in the context of this API, despite the reduction observable for the cuSOLVER part (from 1036 to 766). 
+
+Another drastic change involves the cegterg (OpenACC) part, which decreases consistently (from 1193 to 300) its kernel launches thanks essentially to the reordering part improvements (Section ~\ref{sec:improv}) implemented through the step E4. Eventually, it is possible to observe a slight growth in the number of kernel calls for the cuBLAS part (2708 to 2850).
+
+
+\vspace{1em}
+
+Regarding the impact of the the \texttt{david} input parameter (for the maximum subspace dimension) on the number of kernel launches, and as well the variation for the tests \cite{delugas_batched_ks_solvers_test} carried out for the \texttt{ncell} equal to 3, the table ~\ref{tab:ncelldavid} summarizes the results for the change from the step D to step E4. We can observe a reduction of the number of kernel launches for \texttt{david} and \texttt{ncell} equal to two quite similar to the decrease we observed for the previous one. However, for the large system case (\texttt{ncell}=3), carried out for 216 bands and 11 k-points, the behavior is different. The reduction is drastic from one step to another and the reason is probably related to the bigger number of bands that characterizes these tests and that is more susceptible to the $G\psi$ batching and to the reordering of the loops carried out passing from the step D to the step E4.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Comparison for \texttt{1 k-pt/group} cases for steps D and E4}
+  \label{tab:ncelldavid}
+  \begin{tabular}{lrrr}
+    \toprule
+    \texttt{ncell 2, david 2, 1 k-pt/group} & 8,709 & 7140 & -18\% \\
+    \texttt{ncell 2, david 4, 1 k-pt/group} & 5,841 & 4,546 & -22\% \\
+    \texttt{ncell 3, david 2, 1 k-pt/group} & 12,289 & 6,463 & -47\% \\
+    \texttt{ncell 3, david 4, 1 k-pt/group} & 11,501 & 6,814 & -41\% \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+
+
+\subsection{Multiple k-points per group }
+
+The test carried out for a input parameter \texttt{nk\_batches} bigger than one (one OpenMP thread per k-point) we observe a drastic reduction of the number of kernel launches per k-point. In particular, considering the small system test case (\texttt{ncell} equal to 2) and 4 k-points, we obtain a decrease in the number of kernel run per k-point from 14708 for the step A (code provided without batching) to 1117 launches for the  step E4, corresponding to 92 $\%$ reduction.
+
+In table ~\ref{tab:kptmultik} are reported the kernel launches per k-point for the case of multiple k-points per group, in particular for the steps D and E4.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Launches per k-point for cases with more than 1 k-point per group.}
+  \label{tab:kptmultik}
+  \begin{tabular}{lrrr}
+    \toprule
+    Test & Step D & Step E4 & Change \\
+    \midrule
+    \texttt{ncell 2, david 2, 4 k-pt/group} & 2,207 & 1,117 & -49\% \\
+    \texttt{ncell 2, david 2, 11 k-pt/group} & 1,761 & 774 & -56\% \\
+    \texttt{ncell 2, david 4, 4 k-pt/group} & 7,395 & 6,584 & -11\% \\
+    \texttt{ncell 2, david 4, 11 k-pt/group} & 3,954 & 3,246 & -18\% \\
+    \texttt{ncell 3, david 2, 4 k-pt/group} & 30,097 & 25,940 & -14\% \\
+    \texttt{ncell 3, david 4, 4 k-pt/group} & 34,459 & 31,451 & -9\% \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+A major reduction is evident in the number of kernel launches for \texttt{david} equal 2, though this behavior is mitigated for a higher \texttt{david} value. This phenomenon can be related to the bigger maximum subspace size for the Davidson iterative method.
+It is also important to observe a different variation of the number of kernel runs for \texttt{ncell} equal to 3: the reduction is noticeably lower than the case with one k-point per group.
+
+In tables ~\ref{tab:breakdown_ncell2_david2_nk4} and ~\ref{tab:breakdown_ncell3_david2_nk4} are reported the number of kernel launches per k-point corresponding to each part of the code, in the case of 4 k-points per group.
+
+\begin{table}[!htbp]
+  \centering
+  \setlength{\tabcolsep}{2.7pt}
+  \caption{Kernel launches per k-point and share for \texttt{ncell 2, david 2, 4 k-pt/group}.}
+  \label{tab:breakdown_ncell2_david2_nk4}
+  \begin{tabular}{lrr}
+    \toprule
+    \textbf{ncell 2, david 2, 4 k-pt/group (current)} & \textbf{launches per k-point} & \textbf{share} \\
+    \midrule
+    cegterg (OpenACC) & 278 & 25\% \\
+    $H\psi$ / \texttt{G\_psi} (OpenACC) & 26 & 2\% \\
+    other OpenACC & 45 & 4\% \\
+    cuFFT & 293 & 26\% \\
+    cuBLAS & 187 & 17\% \\
+    cuSOLVER & 205 & 18\% \\
+    other library / CUDA & 84 & 8\% \\
+    \midrule
+    \textbf{total} & \textbf{1,117} & \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+  \centering
+   \setlength{\tabcolsep}{2.7pt}
+  \caption{Kernel launches per k-point and share for \texttt{ncell 3, david 2, 4 k-pt/group}.}
+  \label{tab:breakdown_ncell3_david2_nk4}
+  \begin{tabular}{lrr}
+    \toprule
+    \textbf{ncell 3, david 2, 4 k-pt/group (current)} & \textbf{launches per k-point} & \textbf{share} \\
+    \midrule
+    cegterg (OpenACC) & 277 & 1\% \\
+    $H\psi$ / \texttt{G\_psi} (OpenACC) & 95 & 0\% \\
+    other OpenACC & 69 & 0\% \\
+    cuFFT & 204 & 1\% \\
+    cuBLAS & 11,375 & 44\% \\
+    cuSOLVER & 13,784 & 53\% \\
+    other library / CUDA & 135 & 1\% \\
+    \midrule
+    \textbf{total} & \textbf{25,940} & \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+
+It can be observed that for smaller systems (\texttt{ncell} = 2), the largest shares come from cuFFT, the OpenACC GPU kernels launched in \texttt{cegterg}, and \texttt{cuSOLVER}. For larger systems (\texttt{ncell} = 3), cuBLAS and cuSOLVER GPU kernels account for 96\% of the total launches per $k$-point, likely reflecting the larger computational workload in the diagonalization stages.
+
+There is also a marked difference in the total kernel count per $k$-point between the two systems: smaller systems exhibit a smaller share of kernel calls from math library routines, whereas larger systems are dominated by them. This shift suggests that the growth in math-library operations is linked to the batched NVIDIA APIs built on cuSOLVER, cuBLAS, and cuFFT.
+
+
+
+\subsubsection{Performance analysis and change to single thread per group}
+
+In the previous section we described the variation in kernel counts. Overall, implementing batched APIs reduced the number of GPU kernel launches, fulfilling one of the main goals of this work. However, a reduction in kernel launches doesn't necessarily translate into shorter WALL execution time. This is confirmed by the variation in the execution time per k-point ranging between -1.9 $\%$ and +0.1 $\%$  between the milestones D and E4, which can be considered within noise. A lower launch count indicates less fragmented execution rather than a speedup. As observed above, many CUDA API calls observed during execution not strictly related to GPU kernel calls: they can include calls as \texttt{cudaDeviceSynchronize} or similar functions necessary to guarantee the synchronization between the threads, or handling the host to device data transfer, as seen at the step where the batched diagonalization function \texttt{cusolverDnZheevjBatched} presented many asynchronous data transfer between host and device. 
+
+Another key factor is the software structure introduced to guarantee correctness and synchronization, which requires inserting OpenMP \texttt{barrier} directives and OpenACC directives before and after batched API calls.
+
+For the reasons described above, it is important to analyze GPU occupancy and performance across multi-threaded cases. Therefore, to avoid potential performance overhead from the synchronization strategy in the multi-threaded architecture of the earlier implementation, the code was refactored into a single-thread host structure handling multiple k-points per group.
+
+These tests were conducted using the same Silicon crystal configurations for the smaller system size (44 k-points). In the following, the code versions v1.0 and v1.1 correspond to essentially the same code, corresponding to Step E4, whereas the code version v2.0 refers the single-thread refactor described in section ~\ref{sec:convers}.
+
+For the cbToy mini-app we consider a number of k-points per group equal to 1, 4 and 11 for the Silicon crystal system with \texttt{ncell} and \texttt{david} equal to 2. The first data to be compared across the various code versions is the whole-process WALL time in seconds. The results are shown in the table ~\ref{tab:kpoints_per_group_versions} where we report the WALL time for two distinct runs for each test case. 
+
+\begin{table}[htbp]
+  \centering
+  \caption{Comparison across versions by number of $k$-points per group. The data are reported for two runs executed for each test case.}
+  \label{tab:kpoints_per_group_versions}
+  \begin{tabular}{lrr}
+    \toprule
+    \textbf{k-points per group} & \textbf{v1.0} & \textbf{v2.0} \\
+    \midrule
+    1 & 15.77, 15.74 & 15.76, 15.69 \\
+    4 & 6.56, 6.59 & 6.57, 6.56 \\
+    11 & 4.95, 4.96 & 5.02, 4.98 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+It is possible to observe that the total wall time in seconds shows a variation between -0.46 $\%$ and +1.41 $\%$ between the two software architectures. The comma separates the first run from the second one. The time decreases with the number of k-points per group also for the v2.0 version. This can be related to the implemented offloading of loops on the device.
+
+
+Regarding the GPU filling, the tables ~\ref{tab:gpu_occupancy} and ~\ref{tab:idle_gaps} show the device occupancy and the gaps data for different k-points per group, for the smaller system test case (\texttt{ncell} and \texttt{david} equal to 2). 
+
+\begin{table}[htbp]
+  \centering
+  \caption{GPU occupancy (\texttt{GPU busy \%}) across runs.}
+  \label{tab:gpu_occupancy}
+  \begin{tabular}{lr}
+    \toprule
+    \textbf{Run (GB10, nsys)} & \textbf{GPU busy (\%)} \\
+    \midrule
+    \texttt{cb v1.1, 4 per group}  & 95.4 \\
+    \texttt{cb v2.0, 4 per group}  & 95.8 \\
+    \texttt{cb v1.1, 11 per group} & 95.5 \\
+    \texttt{cb v2.0, 11 per group} & 94.6 \\
+    \texttt{cb v2.0, 1 per group}  & 93.3 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+  \centering
+  \setlength{\tabcolsep}{2.4pt}
+  \caption{Idle time share in gap duration ranges across runs.}
+  \label{tab:idle_gaps}
+  \begin{tabular}{lrrr}
+    \toprule
+    \textbf{Run (GB10, nsys)} & \textbf{$< 20\,\mu\text{s}$ (\%)} & \textbf{$20\text{--}200\,\mu\text{s}$ (\%)} & \textbf{$> 200\,\mu\text{s}$ (\%)} \\
+    \midrule
+    \texttt{cb v1.1, 4 per group}  &  2.5 & 0.6 & 1.5 \\
+    \texttt{cb v2.0, 4 per group}  &  2.8 & 0.2 & 1.3 \\
+    \texttt{cb v1.1, 11 per group} &  1.6 & 1.0 & 1.8 \\
+    \texttt{cb v2.0, 11 per group} &  2.7 & 0.3 & 2.4 \\
+    \texttt{cb v2.0, 1 per group}  &  6.2 & 0.1 & 0.5 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+
+It is possible to note that the gaps are quite absent in the cbToy mini-app for both the code versions and for all the test cases. The occupancy is at least the 93 $\%$ for all the input configurations. The high occupancy, considering the multi-thread strategy still active for the v1.1 version of the code, is probably related not only to the improvements carried out, but also to the number of k-points equal to 44 that could guarantee a higher filling of the computations on the device. Furthermore, the increase in the number of k-points doesn't seem correlated to the number of operations per millisecond, it seems on the other hand related to the mean operation duration. 
+
+To visualize in a better way the GPU filling during the execution, the images ~\ref{fig:gaps_2.png} and ~\ref{fig:gaps_1.png} show a window of 20 milliseconds providing the distribution of device work per stream for the multi-thread code version and for the single thread one. It is important to observe that we have multiple streams also for the v2.0 because some of them are necessary for instantiating the libraries needed at runtime.
+
+\begin{figure}
+       \centering
+       \includegraphics[width=0.85\textwidth]{images/gaps_2.png}
+       \caption{v2.0 code version, \texttt{nk\_batches} = 4, 44 k-points, 20 ms time window. The code profiling shows long and regular tasks in time.}
+       \label{fig:gaps_1.png}
+%\end{figure}
+ 
+\vspace{0.5em}
+ 
+%\begin{figure}
+       \centering
+       \includegraphics[width=0.85\textwidth]{images/gaps_1.png}
+       \caption{v1.1 code version, \texttt{nk\_batches} = 4, 44 k-points, 20 ms time window. The code profiling shows operations from different threads overlapping in time.}
+       \label{fig:gaps_2.png}
+\end{figure}
+
+
+
+In particular, it is quite evident that the v2.0 code version presents longer and more regular operations with respect to the other version. It is interesting to observe that, despite the different work distribution among the streams, the GPU occupancy is quite large for both the software architectures.
+
+
+
+
+\section{qeToy mini-app results and validation}
+
+The qeToy mini-app, as described in detail in Chapter ~\ref{ch:miniapps}, makes it possible to apply the implemented changes to an extended Hamiltonian that is related to real world Quantum ESPRESSO applications and that represents a sort of validation of the code fixes to real world systems. For the qeToy investigations, the number of k-points was set to high numbers and also the Quadro V100 workstation was used for the tests. 
+
+On the DGX Spark GB10 the first analysis regards the comparison between the v1.1 (one thread per k-point) and the v2.0 version (one thread per group), carried out on Aluminium system with 413 k-points and \texttt{david} equal to 4. The summary is reported in the table ~\ref{tab:tabqetoy1}, in which it is possible to observe that the v2.0 version keeps decreasing the time per k-point as the slot size grows. In this case it is evident the limit represented by the v1.1 software structure, preventing from efficiently testing for a number of threads (and streams) higher than 20, coincident with the hardware number of cores.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Steady-state time per k-point for \code{qeToy}, Al norm-conserving, 413 k-points, \texttt{david} 4 on a GB10.}
+  \label{tab:tabqetoy1}
+  \begin{tabular}{@{}lr@{}}
+    \toprule
+    \textbf{Configuration} & \textbf{ms per k-point} \\
+    \midrule
+    v1.1, 16 threads & 3.80 \\
+    v2.0, 16 slots   & 3.30 \\
+    v2.0, 32 slots   & 2.59 \\
+    v2.0, 64 slots   & 2.33 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+On the DGX Spark an investigation was also performed over the GPU occupancy, as done for the cbToy test cases. In the qeToy cases analyzed, on Aluminium system with 413 k-points and \texttt{david} equal to 4, it is evident that there are gaps in the GPU work. In particular, the device turns out to be 68 $\%$ busy with 16 slots and 61 $\%$ with 64 slots: this means that 32 to 39 $\%$ of the time the GPU waits. It is also possible to observe that 29 and 33 percentage points (of the 32 and 39) are gaps shorter than 20 µs. Eventually, the qeToy tests show a behaviour that could be related essentially to idle time spread across many gaps. The results are summarized in the tables ~\ref{tab:gpu_occupancy_qetoy} and ~\ref{tab:idle_gaps_qetoy}.
+
+
+\begin{table}[htbp]
+  \centering
+  \caption{GPU occupancy (\texttt{GPU busy \%}) for \code{qeToy}, Al norm-conserving.}
+  \label{tab:gpu_occupancy_qetoy}
+  \begin{tabular}{lr}
+    \toprule
+    \textbf{Run (GB10, nsys)} & \textbf{GPU busy (\%)} \\
+    \midrule
+    \texttt{qeToy Al, 16 slots} & 67.7 \\
+    \texttt{qeToy Al, 64 slots} & 61.1 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+  \centering
+  \setlength{\tabcolsep}{2.4pt}
+  \caption{Idle time share in gap duration ranges for \code{qeToy}, Al norm-conserving.}
+  \label{tab:idle_gaps_qetoy}
+  \begin{tabular}{lrrr}
+    \toprule
+    \textbf{Run (GB10, nsys)} & \textbf{$< 20\,\mu\text{s}$ (\%)} & \textbf{$20\text{--}200\,\mu\text{s}$ (\%)} & \textbf{$> 200\,\mu\text{s}$ (\%)} \\
+    \midrule
+    \texttt{qeToy Al, 16 slots} & 28.6 & 1.1 & 2.5 \\
+    \texttt{qeToy Al, 64 slots} & 32.8 & 1.3 & 4.8 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+
+
+An interesting investigation regards the comparison in performance between the stage B version of the code and the version v2.0. This has been carried out on the Quadro GV100 workstation, for various crystal systems as test cases with \texttt{david} values 2 and 4 and slots from 16 to 128. The results are summarized in the table ~\ref{tab:qetoyslotsdavid} and in particular it is shown the Davidson time for each case.
+It is possible to observe that in general the Stage B changes reduce the time by between the 25 $\%$ and the 50 $\%$ with the reduction improving with the number of slots. This can be related to the increase of the amount of work passing from spread among the k-points to execution in a single kernel.
+
+\begin{table}[htbp]
+  \centering
+  \caption{\code{qeToy} time per k-point in seconds as a function of the number of slots and of \code{david}, for each test system (values shown as before $\to$ after). The comparison is reported between the v2.0 and the Stage B milestones.}
+  \label{tab:qetoyslotsdavid}
+  \resizebox{\linewidth}{!}{%
+  \begin{tabular}{@{}llrrrr@{}}
+    \toprule
+    System & david & 16 & 32 & 64 & 128 slots \\
+    \midrule
+    Al, norm-conserving, 413 k & 2 & 2.08 $\to$ 1.31 & 1.77 $\to$ 1.01 & 1.65 $\to$ 0.88 & 1.67 $\to$ 0.87 \\
+                               & 4 & 1.44 $\to$ 0.96 & 1.20 $\to$ 0.74 & 1.11 $\to$ 0.63 & 1.07 $\to$ 0.58 \\
+    \midrule
+    Cu, ultrasoft, 145 k       & 2 & 1.19 $\to$ 0.77 & 1.05 $\to$ 0.60 & 0.96 $\to$ 0.55 & 0.97 $\to$ 0.50 \\
+                               & 4 & 0.84 $\to$ 0.61 & 0.72 $\to$ 0.49 & 0.70 $\to$ 0.43 & 0.63 $\to$ 0.39 \\
+    \midrule
+    Cu, PAW, 145 k             & 2 & 1.20 $\to$ 0.77 & 1.03 $\to$ 0.62 & 0.97 $\to$ 0.55 & 0.93 $\to$ 0.52 \\
+                               & 4 & 0.51 $\to$ 0.38 & 0.44 $\to$ 0.31 & 0.41 $\to$ 0.29 & 0.44 $\to$ 0.28 \\
+    \midrule
+    Fe, LSDA, $29 \times 2$ k  & 2 & 0.80 $\to$ 0.51 & 0.68 $\to$ 0.41 & 0.64 $\to$ 0.33 & 0.66 $\to$ 0.33 \\
+                               & 4 & 0.39 $\to$ 0.28 & 0.37 $\to$ 0.24 & 0.35 $\to$ 0.24 & 0.34 $\to$ 0.23 \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+
+
+\subsection{Results validation}
+
+The changes made on the \texttt{cbToy} mini-app are validated on \texttt{qeToy}, which tests them on extended, realistic systems. The tests were run on the DGX Spark GB10. Each system is run as a self-consistent plus a non-self-consistent calculation with a CPU build of \texttt{pw.x}, the main executable of Quantum ESPRESSO. We then compare the time per k-point of \texttt{qeToy} with that of \texttt{pw.x} on CPU and GPU, and we compare the eigenvalues.
+
+Table ~\ref{tab:qetoyvspwx} shows that \texttt{qeToy} is about 3 to 8 times faster than the CPU build and about 5 to 10 times faster than the GPU build, while the eigenvalues differ by at most $\sim10^{-6}$\,eV. This confirms that the batching changes, developed on the toy systems, remain correct on real applications.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Davidson time in seconds of \code{pw.x} (CPU and GPU) and \code{qeToy} (\code{david}\,=\,2 and 4) on the test systems.}
+  \label{tab:qetoyvspwx}
+  \resizebox{\linewidth}{!}{%
+  \renewcommand{\arraystretch}{1.8}%
+  \ttfamily
+  \begin{tabular}{|l|l|l|l|l|l|}
+    \hline
+    \multicolumn{1}{|c|}{system} & pw.x CPU & pw.x GPU & qeToy david=2 & qeToy david=4 & max difference to pw.x \\
+    \hline
+    Al norm-conserving, 413 k-points      & 21.9 & 25.4 & 3.47 & 2.67 & 5.8e-6 eV \\
+    \hline
+    Cu ultrasoft, 145 k-points            & 8.7  & 14.2 & 2.07 & 1.85 & 2.2e-6 eV \\
+    \hline
+    Cu PAW, 145 k-points                  & 6.8  & 11.1 & 2.08 & 1.17 & 1.2e-6 eV \\
+    \hline
+    Fe LSDA, 29 k-points $\times$ 2 spins & 5.0  & 8.0  & 1.35 & 0.99 & 3.3e-6 eV \\
+    \hline
+  \end{tabular}}
+\end{table}
+
+
+
+

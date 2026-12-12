@@ -1,0 +1,210 @@
+\begin{thebibliography}{10}
+
+\bibitem{bornopp}
+M.~Born and J.~R. Oppenheimer.
+\newblock Zur {Q}uantentheorie der {M}olekeln.
+\newblock {\em Annalen der Physik}, 389(20):457--484, 1927.
+
+\bibitem{hohenberg}
+Pierre Hohenberg and Walter Kohn.
+\newblock Inhomogeneous electron gas.
+\newblock {\em Physical Review}, 136(3B):B864--B871, 1964.
+
+\bibitem{kohnsham}
+Walter Kohn and Lu~Jeu Sham.
+\newblock Self-consistent equations including exchange and correlation effects.
+\newblock {\em Physical Review}, 140(4A):A1133--A1138, 1965.
+
+\bibitem{kittel}
+Charles Kittel.
+\newblock {\em Introduction to Solid State Physics}.
+\newblock John Wiley \& Sons, Hoboken, NJ, 8th edition, 2005.
+
+\bibitem{payne}
+M.~C. Payne, M.~P. Teter, D.~C. Allan, T.~A. Arias, and J.~D. Joannopoulos.
+\newblock Iterative minimization techniques for ab initio total-energy
+  calculations: molecular dynamics and conjugate gradients.
+\newblock {\em Reviews of Modern Physics}, 64(4):1045--1097, 1992.
+
+\bibitem{vanderbilt}
+David Vanderbilt.
+\newblock Soft self-consistent pseudopotentials in a generalized eigenvalue
+  formalism.
+\newblock {\em Physical Review B}, 41(11):7892--7895, 1990.
+
+\bibitem{giannozzi_1}
+Paolo Giannozzi, Stefano Baroni, Nicola Bonini, Matteo Calandra, Roberto Car,
+  Carlo Cavazzoni, Davide Ceresoli, Guido~L Chiarotti, Matteo Cococcioni,
+  Ismaila Dabo, et~al.
+\newblock Quantum {E}{S}{P}{R}{E}{S}{S}{O}: a modular and open-source software
+  project for quantum simulations of materials.
+\newblock {\em Journal of Physics: Condensed Matter 21:39}, page~24, 2009.
+
+\bibitem{degironcoli2013sdg}
+Stefano De~Gironcoli.
+\newblock Software framework, modules and parallel layers.
+\newblock Lecture slides from the Workshop on Computer Programming and Advanced
+  Tools for Scientific Research Work \& Quantum ESPRESSO Developer Training
+  (smr 2503), 2013.
+
+\bibitem{davidson}
+Ernest~R. Davidson.
+\newblock The iterative calculation of a few of the lowest eigenvalues and
+  corresponding eigenvectors of large real-symmetric matrices.
+\newblock {\em Journal of Computational Physics 17:1}, pages 87--94, 1975.
+
+\bibitem{monkhorst}
+Hendrik~J. Monkhorst and James~D. Pack.
+\newblock Special points for {B}rillouin-zone integrations.
+\newblock {\em Physical Review B}, 13(12):5188--5192, 1976.
+
+\bibitem{pickett}
+Warren~E. Pickett.
+\newblock Pseudopotential methods in condensed matter applications.
+\newblock {\em Computer Physics Reports}, 9(3):115--197, 1989.
+
+\bibitem{nisha_smallkernels}
+{Nisha}.
+\newblock {Strategies for GPU-Optimized Small Size Jobs in Quantum ESPRESSO:
+  Combining OpenMP and OpenACC}.
+\newblock Master thesis in high performance computing (hpc), SISSA --- Scuola
+  Internazionale Superiore di Studi Avanzati, March 2026.
+\newblock Advisors (Relatori): Pietro Davide Delugas and Stefano Maria de
+  Gironcoli; discussion date: 2026-03-27. Available via SISSA Iris repository.
+
+\bibitem{Gong_Dal_Corso_2025}
+Xuejun Gong and Andrea Dal~Corso.
+\newblock An alternative gpu acceleration for a pseudopotential plane-waves
+  density functional theory code with applications to metallic systems.
+\newblock {\em Computer Physics Communications}, 308:109439, 2025.
+
+\bibitem{Cohen_Bergstresser_1966}
+Marvin~L. Cohen and T.~K. Bergstresser.
+\newblock Band structures and pseudopotential form factors for fourteen
+  semiconductors of the diamond and zinc-blende structures.
+\newblock {\em Physical Review}, 141(2):789–796, 1966.
+
+\bibitem{delugas_batched_ks_solvers_test}
+Pietro Delugas.
+\newblock Batched\_ks\_solvers\_test.
+\newblock
+  \url{https://sissa-my.sharepoint.com/personal/pdelugas_sissa_it/_layouts/15/onedrive.aspx?id=%2Fpersonal%2Fpdelugas%5Fsissa%5Fit%2FDocuments%2FBATCHED%5FKS%5FSOLVERS%5FTEST&ga=1&share=cgr2tFt5p6ikT63WB65ph2l4EgUD5thS4c8nxBNCVOOncBNh0A&lpmkr=uFSe8BizCDs},
+  2026].
+\newblock Shared OneDrive directory.
+
+\bibitem{nvidia_dgxspark}
+{NVIDIA Corporation}.
+\newblock {NVIDIA DGX Spark} workstation product page.
+\newblock \url{https://www.nvidia.com/en-us/products/workstations/dgx-spark/},
+  2026.
+\newblock Accessed: 2026-11-14.
+
+\bibitem{nvidia_gv100}
+{NVIDIA Corporation}.
+\newblock {NVIDIA Quadro GV100}.
+\newblock
+  \url{https://www.nvidia.com/en-us/design-visualization/quadro/graphics-cards/},
+  2018.
+\newblock Volta architecture, compute capability 7.0.
+
+\bibitem{nvidia_hpcsdk}
+{NVIDIA}.
+\newblock {High Performance Computing HPC SDK}.
+\newblock \url{https://developer.nvidia.com/hpc-sdk}, 2026.
+\newblock Accessed: November 14, 2026.
+
+\bibitem{openacc27ref}
+{OpenACC-Standard.org}.
+\newblock {\em {The OpenACC\textsuperscript{\textregistered} Application
+  Programming Interface, Version 2.7: Reference Guide}}.
+\newblock OpenACC-Standard.org, November 2018.
+\newblock Accessed: November 15, 2026.
+
+\bibitem{openmp61}
+{OpenMP Architecture Review Board}.
+\newblock {\em OpenMP Application Programming Interface}, November 2026.
+
+\bibitem{nvidiacusolver}
+{NVIDIA Corporation}.
+\newblock {cuSOLVER API Documentation}.
+\newblock \url{https://docs.nvidia.com/cuda/cusolver/index.html}, 2026.
+\newblock Accessed: 2026-11-15.
+
+\bibitem{ghojogh2019eigenvalue}
+Benyamin Ghojogh, Fakhri Karray, and Mark Crowley.
+\newblock Eigenvalue and generalized eigenvalue problems: Tutorial, 2019.
+\newblock pages 6,7.
+
+\bibitem{nvidiahpcsdk}
+{NVIDIA Corporation}.
+\newblock {\em {CUDA Fortran Programming Guide}}.
+\newblock NVIDIA HPC SDK Documentation, 2026.
+\newblock Accessed: 2026-11-17.
+
+\bibitem{ks_solver_cb_first}
+{Delugas, Pietro}.
+\newblock {KS\_SOLVER\_CB Repository (Branch:
+  \texttt{first\_diag\_single\_batched\_call})}.
+\newblock
+  \url{https://github.com/pietrodelugas/KS_SOLVER_CB/tree/first_diag_single_batched_call}.
+
+\bibitem{nvidia_cublas}
+{NVIDIA Corporation}.
+\newblock {\em {cuBLAS API Documentation}}.
+\newblock NVIDIA CUDA Toolkit Documentation, 2026.
+\newblock Accessed: 2026-11-17.
+
+\bibitem{gfortran_transfer}
+{Free Software Foundation}.
+\newblock {\em The GNU Fortran Compiler Manual: TRANSFER}.
+\newblock GNU Project.
+\newblock Chapter: Intrinsic Procedures.
+
+\bibitem{nvidiacuda1292release}
+{NVIDIA Corporation}.
+\newblock Cuda toolkit release notes version 12.9.2: cusolver release 12.6
+  update 2.
+\newblock
+  \url{https://docs.nvidia.com/cuda/archive/12.9.2/cuda-toolkit-release-notes/index.html#cusolver-release-12-6-update-2},
+  2025.
+\newblock Accessed: 2026-11-18.
+
+\bibitem{horn2012matrix}
+Roger~A. Horn and Charles~R. Johnson.
+\newblock {\em Matrix Analysis}.
+\newblock Cambridge University Press, 2nd edition, 2012.
+\newblock Pages: 387-404.
+
+\bibitem{nvidia_cufft}
+{NVIDIA Corporation}.
+\newblock {\em cuFFT Library}.
+\newblock CUDA Toolkit Documentation.
+
+\bibitem{ks_solver_cb_v1}
+{Delugas, Pietro}.
+\newblock {KS\_SOLVER\_CB Repository (Branch: v1.1-leonardo)}.
+\newblock
+  \url{https://github.com/pietrodelugas/KS_SOLVER_CB/tree/v1.1-leonardo}.
+
+\bibitem{ks_solver_cb_single}
+{Delugas, Pietro}.
+\newblock {KS\_SOLVER\_CB Repository (Branch: single-thread-cegterg)}.
+\newblock
+  \url{https://github.com/pietrodelugas/KS_SOLVER_CB/tree/single-thread-cegterg}.
+
+\bibitem{ks_solver_stageb}
+{Delugas, Pietro}.
+\newblock {KS\_SOLVER\_CB Repository (Branch: stage-b-merged)}.
+\newblock
+  \url{https://github.com/pietrodelugas/KS_SOLVER_CB/tree/stage-b-merged}.
+
+\bibitem{nvidia_nsight}
+{NVIDIA Corporation}.
+\newblock {\em Nsight Systems User Guide}, 2026.
+
+\bibitem{nvidia_nvtx}
+{NVIDIA Corporation}.
+\newblock {NVIDIA Tools Extension Library (NVTX)}.
+\newblock \url{https://github.com/NVIDIA/NVTX}, 2024.
+
+\end{thebibliography}

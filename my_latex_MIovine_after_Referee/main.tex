@@ -1,0 +1,159 @@
+\documentclass[a4paper,11pt,twoside]{book}
+
+\usepackage[top=2.5cm, bottom=2.5cm, inner=3cm, outer=2.5cm, includehead]{geometry}
+
+% standard incantations
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[english]{babel}
+\usepackage{graphicx}
+\usepackage{tabularx}
+\usepackage{mathrsfs}
+\usepackage{subcaption}
+\usepackage{listings}
+\usepackage{ltablex}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{braket}
+
+\keepXColumns
+\usepackage{forest} % for representing call stacks
+\usepackage{fancyvrb}  % for centering the verbatim
+\usepackage{adjustbox} % for centering the verbatim
+\usepackage{todonotes} % for to-do notes 
+\usepackage{xcolor} % for colors
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\tikzset{
+  process/.style={
+    rectangle,
+    rounded corners=3pt,
+    draw=black,
+    thick,
+    fill=gray!5,
+    align=center,
+    minimum width=5.2cm,
+    inner sep=4pt,
+    font=\small
+  },
+  io/.style={
+    rectangle,
+    rounded corners=3pt,
+    draw=black,
+    thick,
+    fill=blue!5,
+    align=center,
+    minimum width=4.6cm,
+    inner sep=4pt,
+    font=\small
+  },
+  arrow/.style={->,>=Latex,thick}
+}
+
+
+
+\lstset{
+    basicstyle=\ttfamily\small,    % font and size
+    backgroundcolor=\color{gray!10}, % light gray background
+    frame=single,                   % border around the code
+    framesep=8pt,
+    captionpos=b,
+    numbers=left,                   % line numbers on the left
+    numberstyle=\tiny\color{gray},  % line number style
+    keywordstyle=\color{blue},      % keywords in blue
+    commentstyle=\color{green!50!black}, % comments in green
+    stringstyle=\color{red},        % strings in red
+    breaklines=true                 % wrap long lines
+}
+
+\usepackage[section,verbose]{placeins} % Keeps floats `in their place', preventing them from floating past a "\FloatBarrier" command into another section
+
+\usepackage[none]{hyphenat}
+\sloppy
+
+\usepackage[width=\textwidth,
+  font=small,labelfont=bf,
+  format=hang,justification=justified]{caption}  % Captions
+%\usepackage[labelformat=empty]{subfig}
+%\captionsetup[figure]{name=Fig.} 
+
+\usepackage{fancyhdr}
+\setlength{\headheight}{13.6pt}
+\pagestyle{fancy}
+% with this we ensure that the chapter and section
+% headings are in lowercase.
+\renewcommand{\chaptermark}[1]{\markboth{#1}{}}
+\renewcommand{\sectionmark}[1]{\markright{\thesection\ #1}}
+\fancyhf{} % delete current setting for header and footer
+\fancyhead[LE,RO]{\bfseries\thepage}
+\fancyhead[LO]{\bfseries\rightmark}
+\fancyhead[RE]{\bfseries\leftmark}
+\renewcommand{\headrulewidth}{0.5pt}
+\renewcommand{\footrulewidth}{0pt}
+\addtolength{\headheight}{0.5pt} % make space for the rule
+\fancypagestyle{plain}{%
+  \fancyhead{} % get rid of headers on plain pages
+  \renewcommand{\headrulewidth}{0pt} % and the line
+}
+
+
+\usepackage{natbib}                    % The best package for bibliographies
+\renewcommand{\bibfont}{\small}
+\usepackage[nottoc]{tocbibind}         % Add LoF, LoT, glossary to ToC
+\renewcommand{\tocbibname}{References} %Bibliography --> References
+% ---- writing hints (from the thesis trace). Set to false to hide them all ----
+\usepackage[breakable]{tcolorbox}
+\newif\ifshowhints \showhintstrue
+\newcommand{\hint}[1]{\ifshowhints
+  \begin{tcolorbox}[colback=yellow!10,colframe=orange!70!black,boxrule=0.4pt,
+    left=4pt,right=4pt,top=2pt,bottom=2pt,fontupper=\small,breakable]
+  #1\end{tcolorbox}\fi}
+\newcommand{\bibkey}[1]{\texttt{[\detokenize{#1}]}}
+\newcommand{\rt}[1]{\textcolor{red}{RT: #1}}
+
+% clickable links in the PDF
+\usepackage[colorlinks]{hyperref}
+
+\title{Design and implementation of GPU batching of small kernels in Quantum ESPRESSO}
+\author{Marco Iovine}
+\date{\today}
+
+\newcommand{\bigCI}{\mathrel{\text{$\perp\mkern-10mu\perp$}}}
+\newcommand{\indep}{\perp \!\!\! \perp}
+\newcommand{\nindep}{\not\!\perp\!\!\!\perp}
+ \newcommand{\code}[1]{\texttt{#1}}
+\begin{document}
+
+\frontmatter
+\include{mhpc_frontispiece}
+
+\newpage
+\section*{Abstract}
+In a previous work carried out by Dr. Nisha, a small part of the \textsc{Quantum ESPRESSO} code, based on a plane waves approach applied to the Kohn-Sham equations together with the Density Functional Theory, and employed for computational chemistry applications, was extracted by means of a miniapp. This facilitated easier debugging of issues and bottlenecks in the code.
+
+Furthermore, considering that for the Kohn-Sham equations the k-points inside the Brillouin zone are completely mutually independent, an OpenMP CPU side parallelization of the code, together with a multi-stream approach on the device, was implemented. 
+
+Despite the increase in GPU usage and the successful overlap between Host-Device communication and the computation on the Device leading to a concurrent execution, some bottlenecks emerged: the eigenvalues computation for the reduced matrices in the Davidson iterative process, as well as the FFT computation, showed a lack of parallelism due to possible race conditions and wrong results. Therefore, the high number of small kernels was a primary source of bottlenecks due to the creation of several CUDA contexts.
+
+The goal of the current work is therefore the implementation of batched kernel calls, based on batched APIs provided by NVIDIA, for the math computations performed in the code, in particular leveraging routines from the cuBLAS, cuSOLVER, and cuFFT libraries. The objective was to reduce the number of kernel calls to overcome the performance bottlenecks and overcome the lack of parallelism described above.
+
+
+
+\newpage
+\tableofcontents
+\chaptermark{Contents} 
+\newpage
+\mainmatter 
+
+\include{introduction}
+\include{miniapp}
+\include{Methodology}
+\include{Results}
+\include{conclusions}
+
+\clearpage
+\bibliographystyle{unsrt}
+\bibliography{bibliogABiC_sorted}
+
+\end{document}

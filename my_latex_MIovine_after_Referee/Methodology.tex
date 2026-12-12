@@ -1,0 +1,424 @@
+\chapter{Methodologies and implementation}
+
+\section{Hardware and Software setup}
+
+The implementation of batching for the kernel GPU calls, for which we described the reasons in the previous section, has been carried out through proper APIs provided by NVIDIA.
+The tests \cite{delugas_batched_ks_solvers_test} were made on two platforms: a NVIDIA DGX Spark, provided with an NVIDIA GB10 and 20 CPU cores with unified memory and a workstation with two Quadro GV100 GPUs (compute capability 7.0). \cite{nvidia_dgxspark} \cite{nvidia_gv100}.
+
+All systems were built with the NVIDIA HPC SDK, which provides C, C++, and Fortran compilers, GPU-accelerated math libraries, and GPU programming support through OpenACC and CUDA~\cite{nvidia_hpcsdk}. The versions are 26.3 on the DGX Spark and 25.7 (with CUDA 12.9) on the Quadro workstation.
+
+As described in Section~\ref{sec:Parallelization}, the previous work of Dr. Nisha~\cite{nisha_smallkernels} already parallelized \texttt{cegterg.f90} (the Davidson diagonalization) with OpenMP on the CPU and with OpenACC queues, i.e.\ CUDA streams, on the GPU, so that different k-points are processed concurrently. In both parts of the Davidson method, the reduced matrix is diagonalized in \texttt{laxlib\_cdiaghg()} (file \texttt{cdiaghg.f90}). On the GPU this subroutine uses CUDA Fortran, since the math libraries are called directly from CUDA Fortran, instead of OpenACC directives.
+
+\vspace{1em}
+
+The changes implemented in the code were done in the context of the mini-apps cbToy and qeToy, described in Chapter ~\ref{ch:miniapps}.
+
+
+The steps followed for the batching of the provided code involved changes to specific parts of it. In particular, the batching strategy consisted initially in batching the Davidson method subspace math operations by implementing the APIs included in cuBLAS and cuSOLVER libraries. In particular, the parts included were the preconditioning (G$\psi$), the normalization, the diagonalization of the reduced Hamiltonian.
+The batching was then applied for the operators like $H\psi$  by passing the columns of not converged roots to the batched FFT, as it will be seen in section ~\ref{sec:improv}. 
+Essentially the software architecture was initially preserved with the parallelization on the host and the OpenACC queues. However, as it will be explained in the next sections, this design was replaced by a single thread strategy that had a single thread for each group of k-points.
+Eventually a further batching was implemented to replace the launch of many small kernels corresponding to loops, with kernel over all the slots, in line with the goal of the current work.
+
+Since initially the software structure was still parallelized on both CPU and GPU, a proper synchronization strategy between threads was necessary and we're going to describe it in ~\ref{sec:Synchroniz_strategy}
+
+\section{Synchronization strategy}
+\label{sec:Synchroniz_strategy}
+
+The parallelized structure of the code was implemented in the previous work inserting the loop over the k-points, which are computationally independent between each other, into an OpenMP region in the main program (\texttt{cb\_davidson\_main.f90}). Of course this program was extracted from the main Quantum ESPRESSO distribution into a mini-app, as already explained in the previous Sections. The openMP directive, together with the start and end of the do loop are depicted in the code snippet below: 
+
+\begin{lstlisting}[language=Fortran, caption={Nested loops in the main program}, label={lst:omp_loop}]
+...
+do ik =1,nks, nk_batches
+    ...
+    !$omp parallel num_threads(nk_batches) default(shared)
+    !$omp private(i_batch)
+    !$omp do
+    do i_batch = 1, min(nk_batches, nks - ik +1)
+        !clock thread is declared threadprivate
+        !in the module
+        clock_thread = i_batch
+        ...
+        call cegterg(...)
+        ...
+        end do
+    !$omp end parallel
+    ...
+end do
+\end{lstlisting}
+
+It is possible, given an atom with a certain number of k-points in the Brillouin zone, to assign a certain number of k-points for each batch. This procedure was implemented through an outer loop with respect to the OpenMP loop shown in the code snippet above. Of course the execution of the batches is serial, i.e. each batch is executed after the other. 
+Inside the OpenMP loop, the call to the diagonalization subroutine \texttt{cegterg()}, defined in the file \texttt{cegterg.f90}, was implemented.
+
+In the previous code version, the arrays needed for the Davidson diagonalization method were declared and allocated inside the \texttt{cegterg()} subroutine, so they were private for each thread calling the function. For the batched strategy implemented in the current work, it was needed to declare the arrays as shared arrays across the threads, so the arrays needed to be declared inside the \texttt{cb\_davidson\_main} program and then passed as arguments to the call to the Davidson iterative method.
+The arrays need to be declared and allocated (for the arrays defined on the heap) on both host and device. The allocation on the device was done with the use of the OpenACC directive \texttt{!\$acc enter data create()}: the \texttt{enter data} directive is used to allocate and move data to the device memory, until a matching \texttt{exit data} directive copies the data back and deallocates the arrays. The \texttt{create()} directive allocates device memory and sets the corresponding reference count to 1, if the argument is not present in the device memory \cite{openacc27ref}.
+
+In the \texttt{cegterg()} subroutine the batched kernel calls are executed inside an \texttt{omp single} region. This OpenMP directive specifies that the structured block is executed by only one thread, furthermore, it includes an implicit \texttt{omp barrier} at the end. The \texttt{omp barrier} is a point in the execution of the program, beyond which no thread will execute until all threads have executed the corresponding tasks. This means that the threads, whose corresponding CUDA streams are not executing the batched call, wait until the CPU tasks are completed \cite{openmp61}. It is important to note that the previous directives, together with proper synchronization on the Device through the use of the \texttt{wait} and \texttt{wait(async\_id)} directives, were included to guarantee that the shared arrays include data to be passed to the batched calls which are complete and updated.
+
+The subroutines in \texttt{cegterg.f90} were originally standalone, without a module. They were moved into a new module, \texttt{cegterg\_mod}, because some of the batched calls need to allocate and deallocate arrays inside the called subroutines. In Fortran, an array passed as an argument can be declared \texttt{ALLOCATABLE} in both the caller and the callee only if the callee has an explicit interface, which a module provides. This allows the shared arrays to be allocated and deallocated anywhere in the call stack.
+
+It is important to observe that in the iterative part of the Davidson method it was needed to implement a specific strategy for the synchronization. When proceeding within the iterations, each thread reached a certain point in a slightly different time. This caused the threads, proceeding with further iteration, to increase the difference in time needed to reach the same point. The consequence of this was that the threads didn't converge in the same time and number of iterations and eventually to the fact that the math routines batched kernel calls needed to be executed taking into account only the active threads not converged yet. Furthermore, considering that the subspace dimension increased within the iterative process and that the threads tended to be not aligned between each other, also the dimension of the subspace was variable across the threads. This also means that the dimension of the reduced matrices in the batch was variable across the threads.
+
+
+\section{cuSOLVER eigenvalue problem}
+
+In the Davidson method (Section~\ref{sec:Computational_methods}), the reduced eigenproblem is solved both in the initial estimation and at every iteration, through a call from \texttt{cegterg()} to a routine of \texttt{cdiaghg.f90}. For the batched case, the new subroutine \texttt{laxlib\_cdiaghg\_gpu\_batched()} was created. It relies on the batched dense eigensolver of cuSOLVER (cuSOLVERDn)~\cite{nvidiacusolver}, \texttt{cusolverDnXsyevBatched()}, which solves the standard problem $A_j*Q_j = Q_j \Lambda_j$, with $Q_j$ a unitary $n \times n$ matrix and $j$ the index of the matrix in the batch. Using it required writing an explicit interface in the module \texttt{cusolverxsyevbatched}. Since it handles only standard problems, the generalized case is reduced to standard form first, as described below.
+
+\subsection{Diagonalization steps}
+
+The reduced problem solved at each Davidson iteration is the generalized Hermitian-definite eigenproblem
+\begin{equation}
+    H C = S C \Lambda,
+    \label{eq:gen_eig}
+\end{equation}
+where $H$ is the reduced Hamiltonian matrix, $S$ is the positive-definite reduced overlap matrix (\texttt{sd} in the code), $C$ is the matrix of eigenvectors, and $\Lambda$ is the diagonal matrix of eigenvalues. As seen in the previous Section on batched linear algebra routines, the cuSOLVER batched API provides no direct solver for this problem. The problem is therefore reduced to standard form, using additional batched cuBLAS calls alongside the cuSOLVER diagonalizer, in four steps:
+
+\begin{enumerate}
+    \item \textbf{Cholesky factorization:} the overlap matrix is factorized as
+    \begin{equation}
+        S = L L^{H},
+        \label{eq:cholesky}
+    \end{equation}
+    where $L$ is lower triangular and $L^{H}$ is its conjugate transpose;
+
+    \item \textbf{Two-sided triangular transformation:} $H$ is transformed with $L^{-1}$ and $L^{-H}$, which turns the generalized problem ($S \neq I$) into an equivalent standard Hermitian one that the cuSOLVER batched API can solve;
+
+    \item \textbf{Standard eigensolve:} the batched eigensolver returns the eigenvalues $\Lambda$, which are already the exact ones, and the transformed eigenvectors $C'$;
+
+    \item \textbf{Back-transformation:} the original eigenvectors $C$ are recovered from $C'$ by a triangular multiplication.
+\end{enumerate}
+
+The steps follow from substituting $S = L L^{H}$ into Eq.~\eqref{eq:gen_eig} and defining $C' = L^{H} C$~\cite{ghojogh2019eigenvalue}:
+\begin{equation}
+    H C = L L^{H} C \Lambda \implies H L^{-H} C' = L C' \Lambda.
+\end{equation}
+Multiplying on the left by $L^{-1}$ gives the transformation of step~2:
+\begin{equation}
+    L^{-1} H L^{-H} C' = L^{-1} L C' \Lambda \implies \tilde{H} C' = C' \Lambda,
+    \label{eq:std_eig}
+\end{equation}
+where $\tilde{H} = L^{-1} H L^{-H}$ is a standard Hermitian matrix. Eq.~\eqref{eq:std_eig} is solved directly by the batched eigensolver (step~3), and the physical eigenvectors are recovered in step~4:
+\begin{equation}
+    C = L^{-H} C'.
+    \label{eq:back_transform}
+\end{equation}
+
+
+\subsubsection{Code implementation}
+The subroutine \texttt{laxlib\_cdiaghg\_gpu\_batched()} (file \texttt{cdiaghg.f90}) is written in CUDA Fortran to call the NVIDIA math libraries directly. The arrays shared among the threads are declared with the \texttt{DEVICE} attribute, so the routine works on device memory without host-device transfers. The cuBLAS and cuSOLVER handles, \texttt{laxlib\_cublas\_handle} and \texttt{laxlib\_cusolver\_handle}, are initialized in \texttt{cb\_davidson\_main} and assigned to each CUDA stream.
+
+\paragraph{Step 1: Cholesky factorization.}
+\texttt{cusolverDnZpotrfBatched()} takes arrays of pointers to the matrices. These are declared as \texttt{c\_devptr}, a type of the \texttt{cudafor} module designed to work with \texttt{iso\_c\_binding}~\cite{nvidiahpcsdk}. One pointer per k-point is obtained with \texttt{c\_devloc()} on the corresponding slice of the shared device array. The pointer array is a host array holding device addresses, so it is copied to a \texttt{DEVICE} array before the call (Listing~\ref{lst:cholesky}~\cite{ks_solver_cb_first}). Here \texttt{n} and \texttt{ldh} are the matrix size and the leading dimension.
+
+\begin{lstlisting}[language=Fortran, caption={First diagonalization step - Cholesky factorization}, label={lst:cholesky}]
+do k = 1, n_k
+    arr_of_ptr_s(k) = c_devloc(s_d(:,:,k))
+end do
+
+arr_of_ptr_s_d = arr_of_ptr_s
+
+info = cusolverDnZpotrfBatched(cuSolverHandle, &
+       CUBLAS_FILL_MODE_LOWER, &
+       n, arr_of_ptr_s_d, ldh, d_info(1), n_k)
+\end{lstlisting}
+
+\paragraph{Step 2: Triangular transformation.}
+\texttt{cublasZtrsmBatched()} solves batches of triangular systems with multiple right-hand sides~\cite{nvidia_cublas}. It is called twice on the reduced Hamiltonians, once with the Cholesky factor on the left and once with its conjugate transpose on the right, using the same device pointer arrays (Listing~\ref{lst:triangtransform}~\cite{ks_solver_cb_first}). The scalar \texttt{alpha} is the complex number 1, and the pointer array of $S$ now holds the Cholesky factor.
+
+\begin{lstlisting}[language=Fortran, caption={Second diagonalization step - Triangular transformation}, label={lst:triangtransform}]
+info = cublasZtrsmBatched(cublasnHandle, &
+       CUBLAS_SIDE_LEFT, &
+       CUBLAS_FILL_MODE_LOWER, CUBLAS_OP_N, &
+       CUBLAS_DIAG_NON_UNIT, &
+       n, n, alpha, arr_of_ptr_s_d, ldh, &
+       arr_of_ptr_h_d, ldh, n_k)
+
+info = cublasZtrsmBatched(cublasnHandle, &
+       CUBLAS_SIDE_RIGHT, &
+       CUBLAS_FILL_MODE_LOWER, CUBLAS_OP_C, &
+       CUBLAS_DIAG_NON_UNIT, &
+       n, n, alpha, arr_of_ptr_s_d, ldh, &
+       arr_of_ptr_h_d, ldh, n_k)
+\end{lstlisting}
+
+\paragraph{Step 3: Eigenvalue problem.}
+\texttt{cusolverDnXsyevBatched()} expects the matrices and eigenvalue arrays as \texttt{void *}~\cite{nvidiacusolver}. In Fortran this is obtained by applying \texttt{transfer()}, recasts the type of its source according to that of the mold type ~\cite{gfortran_transfer}, to the \texttt{c\_devloc()} pointer, with \texttt{c\_null\_ptr} as target type. The host workspace \texttt{HostBuffer} is passed with \texttt{c\_loc}, and both it and the device workspace \texttt{DeviceBuffer} are sized through \texttt{cusolverDnXsyevBatched\_Buffer()}. A \texttt{cusolverDnParams} variable selects the algorithm, here \texttt{CUSOLVER\_ALG\_1}~\cite{nvidiacusolver}. The call is in Listing~\ref{lst:diagred}~\cite{ks_solver_cb_first}.
+
+\begin{lstlisting}[language=Fortran, caption={Third diagonalization step - Diagonalization of reduced matrices}, label={lst:diagred}]
+info = cusolverDnXsyevBatched(cuSolverHandle, &
+       syev_params, CUSOLVER_EIG_MODE_VECTOR, &
+       CUBLAS_FILL_MODE_UPPER, n_64, CUDA_C_64F, &
+       transfer(c_devloc(h_d), c_null_ptr), &
+       ldh_64,CUDA_R_64F, transfer(c_devloc(e_d), &
+       c_null_ptr), CUDA_C_64F, c_devloc(DeviceBuffer), &
+       device_workspace_bytes, c_loc(HostBuffer), &
+       host_workspace_bytes, c_loc(d_info), n_k_64)
+\end{lstlisting}
+
+This API was introduced in cuSOLVER with CUDA 12.6 Update 2~\cite{nvidiacuda1292release}. The first version of the batched diagonalizer used the \texttt{cusolverDnZheevjBatched()} NVIDIA API, which is provided by cuSOLVER. It solves the batch with the Jacobi method, takes the matrices as three-dimensional arrays, and needs a \texttt{syevjInfo} variable for the Jacobi parameters and a device workspace~\cite{nvidiacusolver}. It was then replaced by \texttt{cusolverDnXsyevBatched()} (Listing~\ref{lst:diagjacobi}~\cite{ks_solver_cb_first}).
+
+\begin{lstlisting}[language=Fortran, caption={Third diagonalization step - Diagonalization of reduced matrices with Jacobi NVIDIA API}, label={lst:diagjacobi}]
+info = cusolverDnZheevjBatched_bufferSize(cuSolverHandle,&
+       CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,&
+       n, h_d, ldh, e_d, lwork_d, syevj_params, n_k)
+
+info = cusolverDnZheevjBatched(cuSolverHandle, &
+       CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER, &
+       n, h_d, ldh, e_d, work_d, lwork_d, d_info(1), &
+       syevj_params, n_k)
+\end{lstlisting}
+
+\paragraph{Step 4: Back-transformation.}
+In the snippets above, \texttt{h\_d} and \texttt{e\_d} are the device arrays of the reduced Hamiltonians and of the eigenvalues. On exit \texttt{h\_d} holds the eigenvectors of the standard problem, which a final call to \texttt{cublasZtrsmBatched()} converts into the eigenvectors of the original problem~\cite{ks_solver_cb_first}. Since \texttt{h\_d} and \texttt{s\_d} are overwritten by the previous steps, their initial values are saved at the start and restored before returning to \texttt{cegterg()}.
+
+
+\subsection{Diagonalization calls in the Davidson method implementation}
+\label{sec:diag_call_ceg}
+
+The Davidson iterative method, implemented through \texttt{cegterg()} subroutine, includes an initial estimate of the energy bands that is done by solving an eigenvalue problem for the reduced Hamiltonian matrix. Then the iterative method includes as well a diagonalization performed for each iteration that is done until the convergence is reached.
+In the \texttt{cegterg()}, the call to the subroutine \texttt{laxlib\_cdiaghg\_gpu\_batched()} is executed through the interface \texttt{diaghg}.
+
+In the initial part of the \texttt{cegterg()}, the shared arrays passed as arguments to the \texttt{diaghg} interface are declared as arrays on the stack with a fixed dimension and this is done because the batch size, or the number of threads active before the iterative part, is always equal to the batch size \texttt{nk\_batches}. 
+The synchronization strategy is applied in this case, with some peculiar features. In particular, together with the \texttt{barrier} directives described before, it was needed to add also \texttt{acc async()} directives in order to preserve the asynchronous synchronization after the \texttt{single region} \cite{openacc27ref}. 
+For the copy of the thread-private arrays to the shared arrays, \texttt{kernels} regions \cite{openacc27ref} were created to perform the assignment directly on the Device and automatically parallelize the tasks if possible.
+
+It is important to note that the shared arrays were included in a \texttt{host\_data use\_device()} \cite{openacc27ref} statement to expose their Device pointers inside the Batched kernel call. 
+
+\begin{lstlisting}[language=Fortran, caption={\texttt{diaghg()} call in the initial part of Davidson method}, label={lst:diaghginit}]
+!$omp barrier
+...
+!$omp single
+!$acc host_data use_device(hc_comp,sc_comp,ew_comp, &
+!$acc                      vc_comp)
+CALL diaghg(nbase,nvec,hc_comp,sc_comp,nvec,ew_comp, &
+vc_comp, n_k, me_bgrp, root_bgrp, intra_bgrp_comm )
+!$acc end host_data
+!$omp end single
+...
+\end{lstlisting}
+
+In the first version of the batched diagonalization call, the leading dimension \texttt{ldh} was set to the maximum reduced subspace dimension \texttt{nvecx}, while the actual matrix size \texttt{n} was \texttt{nbase} (equal to \texttt{nvec} in \texttt{cdiaghg}). The eigenvalues were unaffected, but the eigenvectors contained \texttt{NaN} values, which prevented the Davidson iterations from converging. This was probably caused by incorrect memory accesses when \texttt{ldh} differs from \texttt{n}. The two arguments were therefore both set to \texttt{nbase} (\texttt{nvec}), which coincide in the initial part of the Davidson method. In the code above, \texttt{ldh} is the fifth argument of the \texttt{diaghg()} call.
+
+\vspace{1em} 
+
+For the synchronization in the iterative part, it was needed to declare some variables counting the number of not converged threads and mapping them to take into account only the active ones. It was also necessary to modify the conditions for the convergence of the Davidson method to exit the process only when all the threads in the batch reached the convergence.
+
+We introduced the variables \texttt{my\_done}, thread private and used to check if the current thread has converged; \texttt{done\_comp}, a shared array among threads that introduced a mapping for taking note of the active threads; \texttt{nbase\_comp}, a shared array that stored the reached dimension of the subspace for each thread; \texttt{n\_active}, an integer variable used to store the number of active threads.
+Together with the variables, we included also IF statements in which the parts of the code related to each thread tasks were included, to execute them only if the current thread was active.
+
+Before the function call and the data copy, it was necessary to synchronize on both the Host and the Device and check the number of active threads \texttt{n\_active}. Considering the need of having the \texttt{ldh} argument equal to the dimension of the matrices in the batch, it was needed to check the dimension of the subspace for each thread and calculate the maximum \texttt{nbase\_max} among the threads. This was done to set a unique matrix dimension for all the matrices in the batch. Furthermore, this made necessary to check if the \texttt{nbase\_max} or \texttt{n\_active} had changed from the previous iteration and in case deallocate and reallocate the shared arrays to be passed as arguments to the batched call \cite{ks_solver_cb_first}.
+
+Setting a unique matrix dimension in batch requires to introduce a proper padding for the matrices with dimension smaller than \texttt{nbase\_max}. In this case, since the matrices need to be positive definite, and in order to guarantee that the convergence speed was not impacted too much by the change, we set the diagonal elements equal to the current column index multiplied for 1000, and the other elements set equal to 0. In this way the padded matrices remained well-conditioned and didn't introduce artificial eigenvalues that could negatively impact the convergence rate \cite{horn2012matrix} \cite{ks_solver_cb_first}. 
+
+
+It is important to observe that it was needed to insert a \texttt{wait} statement right after the \texttt{diaghg()} call. In the first implementation this was absent and caused an illegal address access on the Device due to lack of synchronization at run time.
+
+
+
+\section{cuBLAS Zgemm matrix multiplication}
+
+The matrix multiplications executed in the \texttt{cegterg()} subroutine for the Davidson method were needed to implement projection operations involving the reduced Hamiltonian matrices, the reduced overlap matrices and the wavefunctions \texttt{psi}.
+
+The batched NVIDIA API used for the matrix multiplication actions was \texttt{cublasZgemmBatched()}. For this function it is necessary to create and initialize a cuBLAS handle. In this case this was done in the \texttt{cb\_davidson\_main} and in the \texttt{cegterg()} a handle needed to be assigned to each stream. It requires in input arrays of pointers to the matrices in the batch \cite{nvidia_cublas}. The arrays of pointers were shared across the threads and declared with the type \texttt{c\_devptr}, so that they acted as C pointers referencing device memory addresses \cite{nvidiahpcsdk}. The assignment of the matrices related to each thread to the arrays of pointers was included with the use of the \texttt{c\_devloc} \cite{nvidiahpcsdk} and the \texttt{acc\_deviceptr} \cite{openacc27ref} functions. The \texttt{acc\_deviceptr} OpenACC directive returns the Device pointer corresponding to a variable that in general has been copied from the Host and that has been allocated also on the Host. For this reason it was used for the assignment of the thread private arrays as \texttt{psi}, \texttt{hpsi}, which had been copied to the Device from the Host. On the other hand, the \texttt{c\_devloc} function doesn't need the argument to reside also on the Host.
+
+It is important to observe that the assignment to the arrays of pointers is performed essentially on the Host, so in order to guarantee that the Device pointers of the arrays were properly exposed and that they were correctly updated on the GPU, the \texttt{update device()} and the \texttt{host\_data use\_device} \cite{openacc27ref} OpenACC directives were used right before the batched kernel call. This is shown in the code snippet below \cite{ks_solver_cb_first}:
+
+\begin{lstlisting}[language=Fortran, caption={Batched cublas Zgemm kernel call in the initial part of Davidson method}, label={lst:zgemminit}]
+...
+ptr_hc(i_batch) = c_devloc(hc(1,n_start))
+ptr_psi(i_batch) = acc_deviceptr(psi(1,1))
+ptr_hpsi(i_batch) = acc_deviceptr(hpsi(1,n_start))
+...
+!$omp single
+!$acc update device(ptr_psi, ptr_hpsi, ptr_hc)
+if (n_start .le. n_end) THEN
+  !
+  !$acc host_data use_device(ptr_psi, ptr_hpsi, ptr_hc)
+  info = cublasZgemmBatched(cublas_handle(i_batch), &
+                    CUBLAS_OP_C,CUBLAS_OP_N,nbase, &
+                    my_n,kdim_max,ONE, &
+                    ptr_psi,kdmx,ptr_hpsi,kdmx, &
+                    ZERO,ptr_hc,nvecx,n_k)
+
+  !$acc end host_data
+  !$acc wait(async_id)
+END IF
+!$omp end single
+\end{lstlisting}
+
+For the synchronization in the iterative part, \texttt{n\_active\_zgem} the shared arrays \texttt{notcnv\_comp} and \texttt{my\_n\_comp} were introduced to store the value related to each thread and then calculate the maximum. As for the eigenvalue problem, we mapped the active threads through the variable \texttt{my\_slot} to pass only the active threads into the batch for the kernel call.
+Before the first batched kernel call, the implementation described made possible to deallocate the arrays of pointers in case of a change occurred in \texttt{n\_active\_zgem} and reallocate them with the correct size. As seen for the diagonalization, also in this case it has been necessary to perform the reallocation check as well as the pointers assignments and the kernel call with proper synchronization on both the Host and the Device with the use of the directives \texttt{barrier} and \texttt{acc wait()}.
+
+\vspace{1em}
+
+An initial approach to batching through cuBLASZgemm library involved using the NVIDIA API \texttt{cublasZgemmStridedBatched()} to exploit the contiguous access to memory guaranteed by the introduction of proper strides for the access to the matrices in the batch. However, it requires copying data from individual threads into shared arrays across threads, along with a corresponding copy-back. Furthermore, this function was not easily applicable in the iterative part due to variations in the starting element indices across threads. For these reasons, and due to an almost equivalent code performance from the first Profiling done on the Zgemm parts, this API was not implemented.
+
+\section{cuFFT Fast Fourier Transform}
+\label{sec:cufft}
+
+The Fast Fourier Transform is performed to apply local potential as a simple element-wise multiplication in real space while keeping the wavefunction representation and kinetic-energy step in G-space. The local potential is then added to a kinetic energy term to obtain the result of applying the reduced Hamiltonian \texttt{h\_d} to the wavefunctions \texttt{psi}. In the code from the previous work the NVIDIA Math routines necessary for the batching of the FFT were already used, but with a batch size equal to 1. 
+
+Two subroutines were created, based on the corresponding one of the previous work: \texttt{my\_h\_psi\_batched()}, called in the initial part of \texttt{cegterg()}, and \texttt{my\_h\_psi\_batched\_iter()}, for the iterative part. They call the new \texttt{fwfft\_y\_gpu\_batched()} and \texttt{invfft\_y\_gpu\_batched()}, which are reached through the \texttt{fwfft()} and \texttt{invfft()} interfaces and in turn call \texttt{cfft3ds\_gpu\_batched()} from the module \texttt{fft\_scalar\_cuFFT}. This module creates the 3D FFT plans with \texttt{cufftPlanMany()}, which also takes the batch size~\cite{nvidia_cufft}, and runs the transforms on the device with \texttt{cufftExecZ2Z()}.
+
+For the version of the code developed in the previous work, despite the FFT Plan being set as threadprivate to allow each thread to create its own Handle, the Plan creation was highly susceptible to race conditions between the threads and this made mandatory the introduction of a serial execution of the FFT subroutines through an \texttt{omp set\_lock()}. 
+The same issue was observed also for the initial implementation of the batching for the \texttt{my\_h\_psi\_batched} call in the initial part of the \texttt{cegterg} leading to race conditions that also surfaced when using the compute-sanitizer tool. 
+
+To solve this problem, the creation of the 3D plans was moved out of the threaded region: a single thread initializes them once in \texttt{cb\_davidson\_main}, through the new subroutine \texttt{init\_plan\_cfft3d\_gpu} of the module \texttt{fft\_scalar\_cuFFT}. The plans and their cuFFT handles are stored as module variables that are not thread private. This makes it possible to have one handle for the full batch size \texttt{nk\_batches} (equal to the number of threads) and also handles for smaller batches covering only the threads still active in the iterative part of the Davidson method, as shown in the snippet below~\cite{ks_solver_cb_first}:
+
+\begin{lstlisting}[language=Fortran, caption={3D FFT plans initialization in the main program}, label={lst:cufftinit}]
+...
+#if defined(__CUDA)
+   dim_fft = dfft%nnr !We populate the module variables
+   do i_f = 1, nk_batches
+      call init_plan_cfft3d_gpu(dfft%nr1, dfft%nr2, &
+                                dfft%nr3, dfft%nr1x, &
+                                dfft%nr2x,dfft%nr3x, &
+                                i_f, ind_p)
+      ind_p_arr(i_f) = ind_p
+   end do
+#endif
+\end{lstlisting}
+
+In the code above the array \texttt{ind\_p\_arr} is a module variable introduced to store indices corresponding to each 3D FFT Plan.
+
+The batching was implemented by passing as argument the batch size and by populating all the elements of the array \texttt{fft\_array\_batched} with a loop over the batch size. The array is then passed as argument to the subroutines \texttt{invfft()} and \texttt{fwfft()} exposing its Device memory address. It is important to observe that the batching was performed initially only over the k-points for a specific energy band \texttt{nbnd}. In the next Section some further batching changes are reported.
+A code snippet of what described above is shown \cite{ks_solver_cb_first}:
+
+\begin{lstlisting}[language=Fortran, caption={\texttt{my\_h\_psi\_batched} snippet}, label={lst:myhpsi}]
+...
+!$acc data present(psi, hpsi, npw_comp) async(clock_thread)
+do ibnd =1, nbnd
+    !$acc parallel loop async(clock_thread)
+    do ik = 1, nk_batches
+       do ig = 1, npw_comp(ik)
+           fft_array_batched(dfft%nl(igk_batched(ig,ik)),&
+           ik) = psi(ig,ibnd,ik)
+       end do
+    end do
+...
+    !$acc host_data use_device(fft_array_batched)
+    call invfft( 'Wave', fft_array_batched(:,:), dfft, &
+                  nk_batches)
+    !$acc end host_data
+    ...
+    !$acc host_data use_device(fft_array_batched)
+    call fwfft('Wave', fft_array_batched(:,:), dfft, &
+                nk_batches)
+    !$acc end host_data
+    ...
+end do
+\end{lstlisting}
+
+
+The \texttt{my\_h\_psi\_batched\_iter()} function was developed similarly to the one used for the initial part. In this case, the number of bands was variable among the threads, as well as the first energy band to be considered for each of them. So we introduced the arrays \texttt{nbnd\_comp} and \texttt{nb1\_comp}. At the start of the function, the maximum of \texttt{nbnd\_comp} is computed and used as the loop bound. At each iteration, the k-points in the batch whose band count is at least the current iteration value are counted as active in \texttt{n\_active}, while the others are skipped. For each active k-point, the effective band index is obtained by adding the offset \texttt{nb1\_comp}, and the k-point index is stored so that the correct entry of \texttt{igk\_batched} is read.
+
+\section{Improvements and further batching changes}
+\label{sec:improv}
+
+
+The changes described in the previous Sections aimed to change the code structure to implement the batched kernel calls. Although the results were numerically correct for some input parameter values, it was evident, through the use of compute-sanitizer, that some synchronization issue occurred especially for specific values of \texttt{ncell}, \texttt{david}. For this reason, and also to possibly improve the performance of the code, some further changes were made.   
+
+The first improvement was necessary for the \texttt{cublasZgemmBatched()} calls. In the previous version, we set the leading dimension of the output matrices in the batch as equal to \texttt{nvecx}, the maximum of the subspace in the Davidson method. However, this could cause out-of-bounds or misaligned memory accesses because indexing included an offset \texttt{nb1}. For this reason, the leading dimension was changed to \texttt{nvecx\_pad}, set equal to \texttt{nvecx + nvec}, where \texttt{nvec} was equal to \texttt{nbnd}. 
+
+Regarding the diagonalization in the iterative part of the Davidson method, we improved the performance of the padding and copying into the shared arrays by replacing the \texttt{kernel} regions in the loops with two nested loops parallelized with an OpenACC \texttt{parallel loop collapse(2)} \cite{openacc27ref}. The changes are shown in the code below \cite{ks_solver_cb_v1}: 
+
+\begin{lstlisting}[language=Fortran, caption={Padding and arrays copy improvement in the iterative part of \texttt{cegterg()}}, label={lst:improvediagit}]
+...
+!$acc parallel loop collapse(2) async(async_id)
+DO j = 1, nbase_max
+   DO i = 1, nbase_max
+      IF ( i <= nbase .AND. j <= nbase ) THEN
+         hc_comp_itr(i,j,my_slot) = hc(i,j)
+         sc_comp_itr(i,j,my_slot) = sc(i,j)
+      ELSE IF ( i == j ) THEN
+         hc_comp_itr(i,j,my_slot)=CMPLX(REAL(i,DP)*1.D3,&
+                                  0.D0, kind=DP)
+         sc_comp_itr(i,j,my_slot)=CMPLX(1.D0,0.D0,kind=DP)
+      ELSE
+         hc_comp_itr(i,j,my_slot)=CMPLX(0.D0,0.D0,kind=DP)
+         sc_comp_itr(i,j,my_slot)=CMPLX(0.D0,0.D0,kind=DP)
+      END IF
+   END DO
+END DO
+\end{lstlisting}
+
+
+The earlier implementation of the batched cuFFT across active k-point slots for one energy band at a time resulted in a number of batched FFT calls comparable to the maximum number of bands and it hurt performance. For this reason, further batching changes were implemented. 
+Because energy bands can be evaluated concurrently, the new design flattens active (k-point slot, band) pairs into a single list of \texttt{ncol} columns and batches across both dimensions. \texttt{my\_h\_psi\_batched()} now acts as a wrapper calling \texttt{my\_h\_psi\_batched\_iter()} when all k-point slots and all energy bands are active. 
+In \texttt{my\_h\_psi\_batched\_iter()}, the band-outer loop is replaced by a Host construction of the active (slot, band) index lists (\texttt{col\_slot} and \texttt{col\_band}, totaling \texttt{ncol} columns) followed by device-parallelized kernels over each block. Columns are processed in blocks of at most \texttt{fft\_cols\_eff} to bound GPU memory usage and working-set size. Within each block, zeroing, G-to-grid gather, inverse FFT, local potential multiplication, forward FFT, and grid-to-G scatter are queued asynchronously on \texttt{clock\_thread} without host synchronization inside the block loop. 
+Another batching change was characterized by the decomposition of each block of size \texttt{nc} into descending powers of two (the binary expansion of \texttt{nc}), allowing the batched FFT calls to reuse pre-allocated plans for $1, 2, 4, \dots, \texttt{fft\_cols\_eff}$ columns. \cite{ks_solver_cb_v1}:
+
+\begin{lstlisting}[language=Fortran, caption={Updated version of \texttt{my\_h\_psi\_batched\_iter()} (simplified)}, label={lst:hpsiiterfinal}]
+! flatten active (slot, band) pairs into ncol columns
+ncol = 0
+do ik = 1, nk_batches
+   do ib = 1, nbnd_comp(ik)
+      ncol = ncol + 1
+      col_slot(ncol) = ik;  col_band(ncol) = ib
+   end do
+end do
+
+do c0 = 0, ncol-1, fft_cols_eff   !blocks of columns
+   nc = min(fft_cols_eff, ncol-c0)
+   ! gather G-sphere -> FFT grid (async, on clock_thread)
+   pos = 1; rem = nc
+   do while (rem > 0)             !binary expansion of nc
+      k = 1
+      do while (2*k <= rem); k = 2*k; end do
+      call invfft(...)    !batched FFT plan for k columns
+      pos = pos + k; rem = rem - k
+   end do
+   ! V_loc multiplication,forward FFT,scatter grid ->
+   ! G-sphere
+end do
+\end{lstlisting}
+
+A further improvement was carried out on the reordering of the eigenvectors \texttt{vc}. At the beginning of each iteration in the Davidson method a loop over the roots checks the converged roots and reorders the eigenvectors to guarantee that the coefficients for the not converged roots are retrieved before the others. This process involves many kernel launches, so the change was made in the \texttt{cegterg} subroutine and consisted in building the list of unconverged roots on the CPU and then run a unique GPU kernel for the reordering \cite{ks_solver_cb_v1}.
+
+
+
+\section{Conversion from multi-thread to single-thread structure}
+\label{sec:convers}
+
+As it will be explained in the Results chapter \ref{sec:Results}, after some performance investigation through a profiling executed with the tool NVIDIA Nsight System, it emerged that several CUDA API calls were created. For this reason, in order to possibly decrease the number of synchronizing calls, we converted the multi-thread structure into a single-thread structure acting on k-point groups. This goal was reached by removing the parallelized OpenMP loop in the \texttt{cb\_davidson\_main()} and as a consequence by also removing the barriers in the \texttt{cegterg()}. 
+The change required also to replace the assignments in the Davidson method with proper loops. In particular, before changing the code structure, the preconditioner logic in the \texttt{cegterg()} subroutine was changed by creating the subroutine \texttt{cb\_g\_psi\_batched\_iter()}. This subroutine applies the preconditioner across the active k-points slots and bands on the GPU through OpenACC. 
+In the Davidson method, the normalization performed after the call to \texttt{cb\_g\_psi\_batched\_iter()} (in \texttt{cegterg()} declared as \texttt{g\_psi\_ptr\_iter()}) was converted from processing every single k-point to normalizing all active (slot, band) correction vectors and merging the norm reduction in a single \texttt{gang collapse(2)} OpenACC block. 
+The \texttt{cegterg()} call in the main program for the single-thread version is shown in the code snippet below \cite{ks_solver_cb_single}:
+
+
+\begin{lstlisting}[language=Fortran, caption={\texttt{cegterg()} call for single-thread code structure}, label={lst:cegtergfinal}]
+...
+do ik =1,nks, nk_batches
+...
+!$acc host_data use_device(eig_batched)
+call cegterg( my_h_psi_batched,cb_s_psi_batched,overlap, &
+              cb_g_psi_batched, my_h_psi_batched_iter, &
+              cb_g_psi_batched_iter, &
+              npw_batched, npwx, nbnd, nbndx, npol, &
+              evc_batched, ethr, eig_batched, btype, &
+              notcnv_batched, lrot, dav_iter_batched, &
+              nhpsi_batched, n_k )
+!$acc end host_data
+...
+end do
+\end{lstlisting}
+
+It is crucial to specify that the loop reported above is not included in a OpenMP parallelized loop. This means that the call to the \texttt{cegterg()} subroutine has among the arguments the number of k-points in the batch (\texttt{n\_k}) and that in the Davidson method is performed the batching of the kernel calls on the Device with no Host parallelization.
+
+
+\section{Batching applied to single-thread structure}
+\label{sec:batchingimprov}
+
+Another important Milestone, was the batching strategy implemented on top of the single thread conversion of the software structure. 
+It stems from the small and several per-slot loops, each launching one small kernel per k-point: start vectors, reordering of the eigenvectors of the unconverged roots, scaling, copies of \texttt{psi} and \texttt{hpsi} to and from the shared arrays, and restart. In the last step these loops were moved inside the kernels. A small integer array \texttt{par(6,n\_k)}, kept on both host and device and updated by one transfer per iteration, holds for each slot the current subspace size, the number of unconverged roots, the number of plane waves, an active flag and a restart flag. Each kernel runs over the slot index and over the largest extent of the other indices, and each thread checks the parameters of its own slot. The following example shows the reordering of the eigenvectors of the unconverged roots, which used to take two kernels per k-point and now takes two in total (see the snippet below) \cite{ks_solver_stageb}.
+
+\begin{lstlisting}[language=Fortran]
+!$acc parallel loop collapse(3) ...
+DO ib = 1, n_k
+ DO j = 1, nvec
+  DO i = 1, nvecx
+   IF (par(ip_act,ib) == 1 .AND. j <= par(ip_notcnv,ib)) &
+        vc_tmp(i,j,ib) = vc(i,src_idx(j,ib),ib)
+\end{lstlisting}
+
+The same type of transformation is applied also to other parts of the \texttt{cegterg} subroutine to get a unique kernel over all the slots, as for the data copy of the array slices to the higher dimensional arrays needed for the call to the batched NVIDIA API implemented for the diagonalization of the reduced matrices, or also for the symmetrization of the reduced matrices.
+

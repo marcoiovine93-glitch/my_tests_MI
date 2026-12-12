@@ -1,0 +1,320 @@
+\chapter{Background and Introduction}
+
+\section{Theoretical Foundations on Quantum ESPRESSO}
+
+The direct resolution of the Schrödinger equation for large molecules and solids is computationally challenging. The standard efficient approach starts with the Born-Oppenheimer approximations that decouple ionic and electronic degrees of freedom, recasting atomic coordinates as external parameters for the electronic Schrödinger equations \cite{bornopp}. Several methods, and a ladder of increasingly accurate methods, have been developed for solving the many electron problem, each with an implicit trade-off between accuracy and feasibility. At the entry level of this ladder, a method of election for studying and understanding materials’ properties at the atomic scale stands DFT.
+
+The two Hohenberg-Kohn theorems gave an instrumental contribution to the approximation of real systems at nanoscale. In particular, the first theorem proves that the ground-state properties of a system made of many electrons are determined only by the electron density depending on the three spatial coordinates. The second theorem proves that the ground-state electron density minimizes an energy functional defined for the system \cite{hohenberg}.
+
+Following the above theorems and models, Kohn-Sham Density Functional Theory (DFT) was introduced. 
+The DFT is a simplified model that reformulates the quantum-mechanical states of the Schrödinger equation by mapping the interacting multi-electron problem onto a system of non-interacting electrons moving in an effective external potential.
+In particular, the DFT potential can be defined as the sum of external potentials $V_{ext}$, determined by the structure and composition of the system, and an effective potential $V_{\text{eff}}$, modeling the interaction between the electrons.
+Kohn and Sham then introduced further progress to the theory by introducing a system of non-interacting particles which reproduces the same density of an interacting system.
+Specifically, the wavefunction $\psi(\mathbf{r_1},\mathbf{r_2},...,\mathbf{r_N})$, which vary depending on each electron position $\mathbf{r}_i$, is replaced by the density n($\mathbf{r}$). The relation between the orbitals $\phi$ and the density n is defined \cite{kohnsham}:
+
+\begin{equation}
+    n(\mathbf{r}) = \sum_{i=1}^{N} |\phi_i(\mathbf{r})|^2
+\end{equation}
+
+Based on density definition, the solutions as ground-state orbitals to the so called Kohn-Sham equation \cite{kohnsham}, which is derived from the Schrödinger equation and based on DFT:
+
+\begin{equation}
+    \left( -\frac{1}{2}\nabla^2 + V_{\text{eff}}(\mathbf{r}) \right) \phi_i(\mathbf{r}) = \epsilon_i \phi_i(\mathbf{r})
+\end{equation}
+
+where:
+\begin{equation}
+    V_{\text{eff}}(\mathbf{r}) = V_{\text{ext}}(\mathbf{r}) + V_H(\mathbf{r}) + V_{XC}(\mathbf{r})
+\end{equation}
+
+$V_{ext}(\mathbf{r})$ is the external potential and represents the attraction exerted from the positive nuclei; $V_H(\mathbf{r})$ is the Hartree potential and $V_{XC}(\mathbf{r})$ is the potential corresponding to quantum mechanical effects.
+
+
+\subsection{The Kohn-Sham Eigenvalue Problem}
+
+The wavefunctions, that represent solutions of the Schrödinger equation, can be expressed in a specific form. In particular, for periodic crystal systems, it is possible to take into account the Bloch's theorem \cite{kittel}, which introduces a periodic way to express the eigenstates of the single particle Hamiltonian:
+
+\begin{equation}
+    \psi_{nk}(\mathbf{r}) = e^{ik\cdot\mathbf{r}} u_{nk}(\mathbf{r})
+\end{equation}
+
+where k is the crystal momentum vector in the Brillouin zone, n is the band index and $u_{nk}(r)$ is a function with the same periodicity of the lattice.
+Thanks to Bloch's theorem, the problem of finding the eigenstates for an infinite lattice system reduces to finding the cell-periodic function $u_{nk}(r)$ for each momentum k (k-point). 
+
+It is also possible to apply Bloch's theorem for the solution of the Kohn-Sham equation in the Brillouin zone of the crystal. In this way, the equation will be solved for each k-point and it will be possible to reduce them to an eigenvalue problem \cite{payne}.
+
+\subsection{From Kohn-Sham Equation to Matrix Form}
+
+The Kohn-Sham equations are the building blocks of Density Functional Theory. These equations must be solved for each $\mathbf{k}$-point in the Brillouin zone to obtain the occupied states that determine the electron density. Any lattice-periodic function can be expressed as \cite{payne}:
+
+\begin{equation}
+    u_{nk}(\mathbf{r}) = \sum_{G} c_{nk}(G) e^{iG\cdot\mathbf{r}}
+    \label{eq:bloch_periodic}
+\end{equation}
+
+where the sum extends over all reciprocal lattice vectors $\mathbf{G}$. The complete Bloch theorem formulation for the electronic wavefunction is expressed as \cite{payne} :
+
+\begin{equation}
+    \psi_{nk}(\mathbf{r}) = \frac{1}{\Omega} \sum_{G} c_{n\mathbf{k}}(G) e^{i(k+G)\cdot\mathbf{r}}
+    \label{eq:full_bloch}
+\end{equation}
+
+where $\Omega$ is the unit cell volume and the normalization factor ensures proper quantum mechanical normalization. 
+
+In practice, this infinite sum must be truncated. The kinetic energy of a plane wave with wave vector k + G is bounded by an energy cutoff $E_{\text{cut}}$ \cite{payne}:
+
+\begin{equation}
+    \frac{\hbar^2}{2m_e}|k + G|^2 < E_{\text{cut}}
+    \label{eq:ecut}
+\end{equation}
+
+This defines a finite set of plane waves for each $k$-point, with the number of plane waves $n_{\text{pw}}(k)$ typically ranging from several thousand to tens of thousands depending on the cutoff energy and the size of the system \cite{payne}. 
+
+As established in standard plane-wave DFT methodologies, by substituting the plane-wave expansion into the Kohn-Sham equations and projecting onto the basis functions $e^{i(k+G)\cdot\mathbf{r}}$, the differential eigenvalue equation is transformed into an algebraic matrix eigenvalue problem \cite{payne}:
+
+\begin{equation}
+    H(k) c_{nk} = \epsilon_{nk} S(k) c_{nk}
+    \label{eq:compact_matrix_eigenvalue}
+\end{equation}
+
+The steps described above make possible to approximate an infinite-dimensional functional space to a finite dimensional vector space. Therefore, we obtain an eigenvalue problem of dimension $n_{pw}(k)$ x $n_{pw}(k)$. 
+
+\subsubsection{Hamiltonian Matrix}
+The Hamiltonian matrix has a structure derived from the plane-waves approach and is related to the effective potential \cite{payne}:
+
+\begin{equation}
+    H_{G'G}(k) = \frac{1}{\Omega} \int_{\Omega} e^{-i(k+G')\cdot\mathbf{r}} \left[ -\frac{\hbar^2}{2m_e}\nabla^2 + V_{\text{eff}}(\mathbf{r}) \right] e^{i(k+G)\cdot\mathbf{r}} d^3\mathbf{r}
+    \label{eq:hamiltonian_matrix}
+\end{equation}
+
+it expresses how a plane wave with wavevector k + G interacts with another plane wave $\mathbf{k} + \mathbf{G'}$ with the Hamiltonian. The right hand side of the above equation defines the Hamiltonian operator as including a kinetic energy operator and effective potential $V_{\text{eff}}$ \cite{payne}. 
+The kinetic energy operator is diagonal on plane-wave basis:
+
+\begin{equation}
+    H_{G'G}^{\text{kin}}(k) = \frac{\hbar^2}{2m_e}|k + G|^2 \delta_{G'G}
+    \label{eq:kinetic_matrix}
+\end{equation}
+
+The effective potential includes a local part made of the Hartree potential and the local exchange correlation potential. This potential acts specifically in off-diagonal terms \cite{payne}:
+
+\begin{equation}
+    H_{G'G}^{\text{loc}}(k) = V_{\text{loc}}(G' - G)
+    \label{eq:local_potential_matrix}
+\end{equation}
+
+where $V_{loc}(G)$ is the Fourier transform of the real-space local potential:
+
+\begin{equation}
+    V_{\text{loc}}(G) = \frac{1}{\Omega} \int_{\Omega} V_{\text{loc}}(\mathbf{r}) e^{-i G \cdot \mathbf{r}} d^3\mathbf{r}
+    \label{eq:local_potential_ft}
+\end{equation}
+
+The variation of the local potential is strong at the atomic scale, so to capture the changes with plane-waves, plane-wave must interact with each other and this means that the corresponding matrix has no zero elements (it is dense). Furthermore, this means that we will have to multiply $n_{pw}$ plane-waves by a dense matrix requiring a number of operations as $O(n_{pw}^2)$. To overcome this great number of operations to be executed, a Fast Fourier transform is introduced: an inverse FFT is applied converting a matrix multiplication into a simple element by element multiplication, and then a direct FFT is applied to return to the reciprocal space.
+
+The non-local part of the pseudopotential, arising from angular momentum projections in the pseudopotential construction, takes the separable Kleinman-Bylander form:
+
+\begin{equation}
+    H_{G'G}^{\text{nl}}(k) = \sum_{\alpha,l,m} D_{\alpha}^{lm} \beta_{\alpha,lm}(k + G')^* \beta_{\alpha,lm}(k + G)
+    \label{eq:nonlocal_matrix}
+\end{equation}
+
+Where $\alpha$ indexes atoms, $l, m$ represent angular momentum quantum numbers, $\beta_{\alpha,lm}$ are projector functions, and $D_{\alpha}^{lm}$ are coupling coefficients determined by the pseudopotentials.
+
+
+\subsubsection{Overlap Matrix}
+
+For norm-conserving pseudopotentials, the plane-wave functions $e^{i(k+G)\cdot\mathbf{r}}$ form an orthonormal basis, resulting in an identity overlap matrix \cite{vanderbilt}:
+
+\begin{equation}
+    S_{G'G}^{\text{NC}} = \delta_{G'G}
+    \label{eq:overlap_nc}
+\end{equation}
+
+so it is possible to reduce the system to a standard eigenvalue problem. However, ultrasoft pseudopotentials, which permit smoother pseudo-wavefunctions, introduce a non-trivial overlap matrix. Ultrasoft pseudopotentials increase the electron density with localized atomic contributions \cite{vanderbilt}:
+
+\begin{equation}
+    n(\mathbf{r}) = \sum_{nk} f_{nk}|\psi_{nk}(\mathbf{r})|^2 + \sum_{\alpha, ij} Q_{\alpha}^{ij}(\mathbf{r}) \rho_{\alpha}^{ij}
+    \label{eq:uspp_density}
+\end{equation}
+
+Where $Q_{\alpha}^{ij}(\mathbf{r})$ are augmentation functions centered on atom $\alpha$, and $\rho_{\alpha}^{ij}$ are occupation matrix elements. This augmentation modifies the normalization condition, leading to a generalized eigenvalue problem with the overlap matrix \cite{vanderbilt}:
+
+\begin{equation}
+ S = 1 + \sum_I \sum_{ij} \ket{\beta_i^I}\, q_{ij}^I\, \bra{\beta_j^I}
+\label{eq:overlap_matrix_uspp}
+\end{equation}
+
+Here, $q_{ij}^I$ are Fourier transforms of the augmentation functions. The overlap matrix S is positive definite and Hermitian, ensuring the well-posedness of the eigenvalue problem \cite{vanderbilt}.
+
+
+
+
+\section{Computational methods and Quantum ESPRESSO Package}
+\label{sec:Computational_methods}
+
+Quantum ESPRESSO is an integrated suite of codes used for quantum simulations and modeling of materials through electronic-structure calculations based on density-functional theory (DFT), plane-waves and pseudopotentials, as described in the previous chapters.
+Quantum ESPRESSO is useful for the computations and simulations that can be performed, and they include: solving the Kohn-Sham equations to calculate orbitals and energies (with also the ground state) for extended or isolated systems; calculation of Hellmann-Feynman forces and stresses, ab initio molecular dynamics using Car-Parrinello Lagrangian or Hellmann-Feynman forces; density functional perturbation theory applied to phonon interactions and others \cite{giannozzi_1}.
+
+Quantum ESPRESSO is written for the most part in Fortran-90 programming language and includes parts of external libraries as FFTW, BLAS, LAPACK \cite{giannozzi_1}.
+Due to the amount of code and resources, modularization has been introduced in order to divide the code based on the calculations performed.
+The core module is the PWscf module: it implements diagonalization techniques in a plane-wave pseudopotential framework (Plane-Wave Self-Consistent Field) \cite{giannozzi_1}.
+
+The structure of the PWscf code is depicted in the image 1.1 \cite{degironcoli2013sdg}. In particular, the first and second steps consist of setting an initial external potential $V_{ext}$ and a corresponding estimate for the density \texttt{rho\_in}. Then the Kohn-Sham potential $V_{KS}$ is computed based on the current density and the Kohn-Sham Hamiltonian $H_{KS}$ is diagonalized to find the energy levels.
+Eventually, based on the computed Hamiltonian eigenvalues, the new density is calculated and it is compared to the initial (or previous) density. 
+The process continues until the old densities are equal or their difference is under a set value. Once the process is finished, the forces, stresses and properties of the material are calculated and exported.
+
+It is important to observe that the diagonalization step is characterized by the independency between the k-points, so without a proper parallelizing strategy the Hamiltonian eigenvalues need to be computed in a serial way.
+The diagonalization is carried out with the Davidson iterative method.
+
+\begin{figure}
+    \centering
+    \includegraphics[width=0.45\textwidth]{images/PW_scf.png}
+    \caption{PWscf structure \cite{degironcoli2013sdg}.}
+    \label{fig:my_label}
+\end{figure}
+
+The application we are focused on in the current work is the computation of the Kohn-Sham equations for the orbitals and energies calculation by means of plane-waves approach.
+
+\subsection{Davidson diagonalization algorithm}
+In the Self consistency part of the Quantum ESPRESSO code the generalized eigenvalue problem for all the N occupied states needs to be solved \cite{giannozzi_1}. The method implemented in the PWscf is the Davidson iterative method.
+
+\begin{equation}
+    H\psi_i = \epsilon_iS\psi_i
+\end{equation}
+
+H and S are the Hamiltonian and the overlap matrices.
+The methods are essentially iterative and the one implemented in the PWscf is the Davidson iterative method.
+
+The method consists of many steps based on finding a new proper vector, derived from the current iteration residual, and included in the initial matrix subspace (reduced matrix space) in order to get a new proper direction. This results in an increase in the dimension of the matrix within the iterative process \cite{davidson}. In the Quantum ESPRESSO implementation of the method, a maximum is set for the dimension of the reduced matrix so that when it is reached, its dimension is reset to the initial value, equal to the number of eigenvalues to be computed.
+
+In particular, the starting point of the algorithm is the introduction of k initial orthonormal trial orbitals $\psi_i$. For each of them the corresponding eigenvalue is calculated by solving the eigenvalue problem \cite{giannozzi_1}:
+
+\begin{equation}
+    \epsilon_i^{(0)} = \langle \psi_i^{(0)} \mid \hat{H} \mid \psi_i^{(0)} \rangle
+\end{equation}
+
+Then it is possible to introduce the residual vectors based on the matrix form of the Kohn-Sham equation, with included the overlap matrix S, and calculated for each orbital. They represent the deviation from the exact eigenvectors:
+
+\begin{equation}
+g_i^{(0)} = (H - \epsilon_i^{(0)} S)\psi_i^{(0)}
+\end{equation}
+
+Then it is possible to solve the eigenvalue problem for a 2N-dimensional subspace spanned by a reduced basis $\phi^(0)$, which has as first N functions the initial trial orbitals, and the remaining functions as the corresponding correction vectors \cite{giannozzi_1}:
+
+\begin{equation}
+    \sum_{k=1}^{2N} (H_{jk} - \epsilon_i S_{jk}) c_k^{(i)} = 0,
+\end{equation}
+
+where:
+\begin{equation}
+    H_{jk} = \langle \phi_j^{(0)} | H | \phi_k^{(0)} \rangle,
+    S_{jk} = \langle \phi_j^{(0)} | S | \phi_k^{(0)} \rangle
+\end{equation}
+
+Therefore, a new set of trial eigenvectors and eigenvalues is obtained:
+\begin{equation}
+    \psi_i^{(1)} = \sum_{j}^{2N} c_j^{(i)} \phi_j^{(0)},
+\epsilon_i^{(1)} = \langle \psi_i^{(1)} | H | \psi_i^{(1)} \rangle
+\end{equation}
+
+The procedure is iterated until a satisfactory level of convergence is reached. 
+
+
+\subsection{K-point sampling, Pseudopotentials, Math library routines}
+\label{sec:kpoint_sampling}
+
+The k-points, defined in the previous sections and corresponding to specific wave vectors in the Brillouin zone (unit cell in the reciprocal space), have great importance in the computational methods used for the Quantum ESPRESSO code. In particular, the independence between the k-points is instrumental, for the Self consistent field resolution (including the Davidson diagonalization): it is then possible to parallelize the code setting a OpenMP thread for each k-point, strategy that has been implemented in the previous work.
+
+The introduction of specific k-points makes possible to replace a continuous sum over the Brillouin zone with a discrete sum over them making it possible to compute the total energy, the charge density and the forces. This discretization procedure needs a proper sampling and the most used one is based on the summation on uniform Monkhorst-Pack meshes  \cite{monkhorst}.
+
+
+\subsubsection{Pseudopotentials}
+The Kohn-Sham equations should be solved for all the electrons in the system (valence and core). This means, in a DFT model together with a plane-waves approach, that is would be necessary to model rapid spatial oscillations for the core electrons. This could be done only introducing very high energy cutoffs, or equivalently, short wave-length plane waves.
+
+However, the core electrons participate minimally in the chemical bonding and this makes possible to introduce the pseudopotential approximation: it consists in the replacement of strong core and nucleus Coulomb potential with a weaker potential acting only on valence electrons.
+The pseudopotential $V_{ps}(r)$ is constructed to reproduce the valence properties of the
+all-electron potential but without the rapid oscillations near the nucleus \cite{pickett}.
+
+
+
+\subsubsection{Math library routines}
+To achieve high-performance execution and accelerate heavy computational workloads, the implementation leverages GPU acceleration using specialized NVIDIA CUDA libraries. Specifically, the computationally intensive Fast Fourier Transforms (FFTs), essential for shifting between real and reciprocal space, are handled by the cuFFT library. 
+In particular, the FFT is implemented based on the convolution theorem of Fourier analysis, which states that multiplication in real space corresponds to convolution in reciprocal space \cite{vanderbilt}.
+
+The FFT-based approach scales as $\mathcal{O}(n_{\text{grid}} \log n_{\text{grid}})$ compared to $\mathcal{O}(n_{\text{pw}}^2)$ for explicit matrix multiplication, representing a dramatic reduction in computational cost. 
+
+
+Dense linear algebra operations and matrix multiplications rely on cuBLAS, which is the NVIDIA GPU accelerated version of the BLAS (Basic Linear Algebra Subprograms).
+
+The solution of generalized eigenvalue problems and matrix factorizations is performed using the dense solver library cuSOLVERDn (Dense cuSOLVER). It is NVIDIA's GPU-accelerated equivalent of LAPACK (Linear Algebra Package), handling dense matrix factorizations (LU decomposition, Cholesky factorization) and linear solvers, as well as eigenvalue solvers.
+
+
+
+\subsection{Summary of Core Computational Objects and Dimensions}
+To clarify the memory layout and computational complexity of the PWscf solver, Table~\ref{tab:qe_dimensions} summarizes the main mathematical objects, their array dimension for a given k-point. Note that the number of plane waves $n_{\text{pw}}(k)$ depends on the k-points was computed through the method in Paragraph \ref{sec:kpoint_sampling} based on Eq.~(\ref{eq:ecut}), whereas the real-space FFT grid size $n_{\text{grid}} = N_1 \times N_2 \times N_3$ is fixed across all k-points.
+
+\begin{table}[h!]
+    \centering
+    \caption{Core data structures and dimensions in the plane-wave DFT / Davidson solver.}
+    \label{tab:qe_dimensions}
+    \begin{tabular}{@{}lll@{}}
+        \toprule
+        \textbf{Computational Object} & \textbf{Dimension} \\
+        \midrule
+        Full Hamiltonian \& Overlap matrices & $n_{\text{pw}}(k) \times n_{\text{pw}}(k)$ \\
+        Plane-wave wavefunction coefficients & $n_{\text{pw}}(k) \times nbnd$ \\
+        Real-space 3D FFT grid (density/potential) & $N_1 \times N_2 \times N_3$ ($= n_{\text{grid}}$) \\
+        Davidson reduced basis / trial vectors & $n_{\text{pw}}(k) \times 2nbnd$ \\
+        Davidson reduced matrices minimum dimension & $2nbnd \times 2nbnd$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+In the table above, $nbnd$ represents the number of electronic bands to compute, equivalent to the number of eigenvalues to be found with the Davidson method. The Davidson reduced matrices dimension must be at least equal to $2 nbnd$ and its value can be set through the $david$ input parameter.
+
+
+
+\section{Parallelization implemented in the mini-app}
+\label{sec:Parallelization}
+
+The theoretical foundations of the Quantum ESPRESSO, and in particular the mathematical models it is based on, state the independence of k-points in electronic-structure calculations. Each k-point has a corresponding Hamiltonian and its eigenvalue problem is de-coupled with the remaining k-points.
+This characteristic of the model makes it possible to parallelize the code and implement a concurrent execution without communication between the threads. As described in the following sections, to achieve concurrent execution on both CPU and GPU, multiple device execution streams were introduced
+\cite{nisha_smallkernels}.
+
+It is important to observe that the parallelization has been implemented in the cbToy mini-app, extracted from the whole Quantum ESPRESSO and focusing on the Davidson solver (cegterg.f90). This guarantees a reduced compilation time for the tests and a reduced debugging difficulty and code complexity \cite{nisha_smallkernels}. It is important to specify that, despite the cbToy is based on the light weight simple model Hamiltonian suggested by Cohen and Bergstresser, the whole Davidson machinery here implemented is the same as the one used in Quantum ESPRESSO.
+
+
+\subsection{CPU Parallelism}
+At variance with the standard QE implementation, inspired by the work of Gong and dal Corso \cite{Gong_Dal_Corso_2025}, the CPU parallelism has been introduced through OpenMP with a proper strategy. In particular, an OpenMP loop has been implemented in the do loop nested into the loop over the batches in which the total number of k-points can be divided. The number of k-points that make up a single batch can be varied as an input parameter so that successive outer loops are called to compute the eigenvalues for each batch. The parallelism is applied to the k-points inside the same batch, while the loop acting on different batches has serial execution so that the batches are executed one after the other. Of course, the timing parameters and variables have been set as shared across the k-points to have a correct detection of the time spent \cite{nisha_smallkernels}.
+
+The OpenMP CPU parallelization alone turned out not to be enough to guarantee a concurrent execution of the code, and the output revealed an under usage of the GPU that, due to the small amount of computation performed, remained idle in order to wait the communication of data between host and device. Therefore, a GPU concurrent execution was implemented, by using asynchronous kernel calls through CUDA streams \cite{nisha_smallkernels}.
+
+
+
+\subsection{GPU Asynchronous execution}
+Concurrency on GPU has been introduced by the use of CUDA Streams together with OpenACC queues. In particular, inside the main program the equivalence between OpenACC queues and CUDA streams was set in order to guarantee a unique concurrent design for the execution on the device. This was necessary because in the mathematical libraries, such as LaxLib, some of the NVIDIA match kernels (cuSOLVERDn and others) need to be called inside a CUDA-Fortran environment; while as a design rule in Quantum ESPRESSO OpenACC must be used in high level code parts such as the main program and cegterg.f90. OpenACC has been used, on the other hand, for GPU offloading in both the main program and the cegterg.f90 \cite{nisha_smallkernels}.
+In particular, for the cuSOLVER handles needed for the eigenvalue solver, a proper interface was created provided with subroutines whose function was to initialize (or finalize) the handles and assign a proper stream to them. The initialization of the handles was done for each OpenMP thread, which in this case was equivalent to assigning each of them to a certain CUDA stream/OpenACC queue \cite{nisha_smallkernels}. 
+
+
+
+\section{Performance bottlenecks and Objectives}
+The results of the previous work revealed the increase in GPU usage leading to an almost concurrent execution. This was a major milestone since with the first approach, based only on CPU threads, there was a consistent bottleneck generated by the combination of small GPU kernels waiting in idle state the communication to/from the host. As described above, the parallelization was improved with the use of CUDA streams; however, especially the cuSOLVER eigenvalue solver and the cuFFT FFT solver, put in evidence a lack of parallelism.
+
+The cuSOLVER diagonalizer kernel calls required the threads to wait for the execution of the currently executing one, so a serialization was needed to prevent errors and wrong results. This was done using the omp lock directives in cegterg.f90.
+Furthermore, for the cuFFT, we had the creation of the FFT 3D plans and also the execution of the Fast Fourier transform and its inverse, into a proper OpenMP locked region because, especially the 3D FFT plan creation is so sensitive to race conditions . 
+
+Another important aspect of the implemented parallelism is the high number of small kernels running on GPU. The presence of several small kernels leads to the creation of many CUDA contexts that result to be time consuming and decreasing the code performance. This was also confirmed by a follow-up with the NVIDIA experts, in which this came up as a primary cause of a possible bottleneck in performance due to the great amount of time needed to instantiate and launch the CUDA kernels.
+
+For the above reasons, the objective of the current Thesis is to replace the many kernel calls used for the math operations with single batched kernel calls. The batching consists of making the device execute the kernel calls for all the k-points in the same batch at the same time, and it is possible thanks to the batched APIs for math routines provided by NVIDIA.
+The batching has the objective primarily to decrease the number of kernel calls on the GPU, but also overcoming of the serialization executions, and lack of parallelism observed for the solution already implemented. As explained in the following sections, a proper synchronization strategy was needed for the implementation of the batched kernel calls.
+
+It is important to note that the batching is implemented with the more important objective not only of decreasing the kernel launches, but also to change the eigensolver to make many small independent kernel and tasks become few large GPU operations overcoming the limits of small kernel execution.
+In order to reach this objective, the batching is implemented not only through math operators, but also with proper changes to the algorithms included in the Davidson eigensolver.
+
+It is crucial to observe that the changes to the Quantum ESPRESSO resources were made in the context of the cbToy mini-app, in order to make easier to debug and to improve the code in a safer way. However, despite the cbToy mini-app being not related to an extended Hamiltonian (for real world applications), further investigations were carried out through the qeToy mini-app. This mini-app makes it possible to run the code on model data and operators based on a real run on the Quantum ESPRESSO and validate the changes related to real QE applications.
+
+
+It is important to specify that all the changes made to the code structure and all the corresponding tests are made on a single GPU and without the activation of MPI communication (OpenMPI) in order to focus on the GPU computation and host-device data exchange performances.
+
+
+

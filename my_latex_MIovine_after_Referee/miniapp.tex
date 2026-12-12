@@ -1,0 +1,127 @@
+\chapter{The mini-apps}
+\label{ch:miniapps}
+
+In order to implement the changes to the provided code in a safer and reliable way, the cbToy and qeToy were used. These were crucial to guarantee an easier debugging within the developments and to provide a proper validation for the changes. In the next Sections we are going to describe the two mini-apps in detail.
+
+
+\section{cbToy}
+
+The crystal model built by the cbToy mini-app is based on the Cohen--Bergstresser empirical pseudopotential model crystal \cite{Cohen_Bergstresser_1966}. It builds a model crystal (Si, GaAs) with an analytic local potential, generates its own plane-wave sets and start vectors, and computes the lowest bands of many k-points at once. An optional overlap mode uses the model $H' = DHD$ and $S = D^2$, with $D = 1 + \exp(-T)$ and $T$ the kinetic energy, to exercise the generalized eigenproblem that arises with ultrasoft and PAW pseudopotentials. It is crucial to note that the cbToy mini-app provides a reduced Hamiltonian that cannot be applied for real Quantum ESPRESSO applications. The mini application directly relies on the same supporting libraries that underpin the full PWscf implementation, including LAXlib, FFTXlib, DEVMEMLIB, and UtilXlib \cite{nisha_smallkernels}. This mini-app is used to have an easier way to debug possible errors for new implemented code fixes.
+
+
+
+\section{qeToy}
+
+The batching schemes of this project were developed on \code{cbToy}, a toy crystal with an analytic potential and a model overlap. They worked there, but the small load of the toy Hamiltonian does not allow us to show the potential full gain of this strategy, which was also highlighted in the Gong and Dal Corso paper ~\cite{Gong_Dal_Corso_2025}. To demonstrate the efficacy of this scheme and the importance of this project's proof of concept in guiding future work, we applied the same schemes to realistic Hamiltonians directly taken from \code{pw.x} and compared the results directly with the original code. This last step required two things: a real Hamiltonian and an implementation that replicates the original numerical results. 
+
+The Hamiltonian inside the new code is read directly from a pw.x run. A dumper in QE's PP directory takes a finished scf and nscf calculation and writes to one file everything that defines the problem: the local potential on the FFT grid, the $D_{ij}$ and overlap integrals of the pseudopotentials, the plane-wave basis, and the tables from which the projectors of any k-point can be built (see table~\ref{tab:ham_h5_content}).
+
+On top of that file we have built a mini-app, \code{qeToy}, kept as simple as we could keep it. It does only the diagonalisation task of \code{pw.x}. It keeps \code{cegterg}, the same Davidson routine as \code{cbToy}, and it keeps \code{cbToy}'s threading and batching skeleton. It replaces the model data and the operators. The kinetic and local parts of $H|\psi\rangle$ run on the batched FFTs already used in \code{cbToy}. The non-local part is the real one, built from the dumped projectors and $D_{ij}$ coefficients, and for ultrasoft and PAW pseudopotentials $S|\psi\rangle$ uses the real overlap. In \code{cbToy} $S$ was a fake overlap matrix. In \code{qeToy} it comes from the real generalised eigenproblem that \code{pw.x} solves.
+
+This keeps the comparison more coherent in a useful direction. A change validated in \code{cbToy} moves to \code{qeToy} without being rewritten, because the solver and the batching are the same code. When qeToy disagrees with pw.x, the disagreement can only come from the data or the operators, since everything else is shared. 
+
+In order to reuse all of our \code{cegterg} machinery and keep the code and compiling procedures as simple as possible, we have chosen to implement a self-standing mini-app that reads the dumped Hamiltonian data, initialises the k-dependent terms of the Hamiltonians, and diagonalises them in batches using our batched \code{cegterg}. 
+
+We chose to construct the \code{qeToy} mini-app so it does not depend on QE, either when it is built or when it runs. The only link between the two is the file the dumper writes, that we briefly describe below. Most of the plane-wave and pseudopotential background remains hidden in the mini-app implementation. 
+
+ \begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{images/qe_dump_qetoy_small.png}
+    \caption{From a QE run to \texttt{qeToy}. The dumper \texttt{dump\_ham.x} of
+      QE's \texttt{PP} reads the finished \texttt{pw.x} run and writes one file,
+      \texttt{ham.h5}, with a global part, a setup part that allows building any
+      k-point, and optional per-k data. \texttt{qeToy} is built without QE, builds
+      the k-dependent data from the file, applies $H$ and $S$ and runs the batched
+      Davidson solver. The dashed line separates what needs QE from what does not.}
+    \label{fig:qe-dump-qetoy}
+  \end{figure}
+
+
+\texttt{qeToy} needs to reproduce QE operators: the Kohn--Sham Hamiltonian $H$, and the overlap $S$, of a converged \code{pw.x}. For this
+we have created a small post-processing tool that saves to a file every quantity QE uses to build $H$ and $S$. 
+
+To do this avoiding the implementation of the whole pseudopotential reading machinery, our application  \code{dump\_ham.x}
+(in QE's \code{PP}) reads a finished scf (+ nscf) run and writes these quantities to one compact, hierarchical HDF5 file, \code{ham.h5} which contains all  data for setting up k-points in the group \code{setup}, and optional per-k data (see table~\ref{tab:ham_h5_content}).
+
+$H$ is the sum of the kinetic, local and non-local terms; $S$ adds the augmentation term of ultrasoft and PAW pseudopotentials. To rebuild them for any k-point the following quantities, none of which depends on $\mathbf{k}$, are enough:
+\begin{itemize}
+\item \textbf{Sizes and cell}: \code{nspin}, \code{nbnd}, \code{nat}, \code{nsp}, \code{nkb},
+  \code{nhm}, the smooth FFT grid \code{nr1..3}, \code{ngms}; lattice vectors \code{at},
+  \code{bg}, \code{alat}, \code{omega}.
+\item \textbf{Plane-wave basis}: the $\mathbf{G}$ vectors as Miller indices \code{mill}, their
+  position \code{nl} in the FFT array, and the cutoff \code{ecutwfc} that selects the plane
+  waves at each $\mathbf{k}$.
+\item \textbf{Local potential} \code{vrs} on the smooth FFT grid, per spin: the
+  self-consistent sum of the local pseudopotential, Hartree and exchange-correlation
+  potentials.
+\item \textbf{Atoms and projectors}: positions \code{tau} and species \code{ityp}; for each
+  projector its radial function $\beta(q)$, tabulated in \code{tab}, and its $(l,m)$
+  (\code{indv}, \code{nhtol}, \code{nhtolm}); the offset \code{ofsbeta} of each atom's
+  projectors.
+\item \textbf{Non-local coefficients}: the D matrix \code{deeq} and the overlap integrals
+  \code{qq\_at}, one block per atom described below.
+\end{itemize}
+
+\paragraph{\code{qq\_at}} 
+The non-local part of the pseudopotential is a sum of separable terms centred on the atoms:
+\begin{equation}
+  V_{\mathrm{NL}} = \sum_I \sum_{ij} \ket{\beta_i^I}\, D_{ij}^I\, \bra{\beta_j^I}.
+\end{equation}
+Each projector $\beta_i^I$ is a radial function times a real spherical harmonic $Y_{lm}$,
+centred on atom $I$; $i$ and $j$ run over the \code{nh} projectors of that atom's species.
+$D^I$ is therefore a small $n_h\times n_h$ matrix for each atom (QE's
+\code{deeq(ih,jh,na,is)}), and it couples only projectors with the same $l$ and $m$.
+
+For norm-conserving pseudopotentials $D$ is just the fixed coefficient \code{dion} from the
+pseudopotential file (diagonal when there is one projector per channel). For ultrasoft and
+PAW it is screened by the self-consistent potential:
+\begin{equation}
+  D_{ij}^I = D^0_{ij} + \int V_{\mathrm{eff}}(\mathbf{r})\, Q_{ij}^I(\mathbf{r})\, d\mathbf{r},
+\end{equation}
+plus the one-centre terms for PAW. It then differs from atom to atom and between spins, and
+it must be taken from the converged run, not from the pseudopotential file. The overlap
+integrals $q_{ij} = \int Q_{ij}(\mathbf{r})\,d\mathbf{r}$ in \code{qq\_at} enter
+\begin{equation}
+  S = 1 + \sum_I \sum_{ij} \ket{\beta_i^I}\, q_{ij}^I\, \bra{\beta_j^I}
+\end{equation}
+and are zero for norm-conserving pseudopotentials. In qeToy the per-atom blocks are placed
+along the diagonal of one $n_{kb}\times n_{kb}$ matrix, starting at \code{ofsbeta(na)}.
+
+
+Given any $\mathbf{k}$ vector, qeToy goes through the list of $\mathbf{G}$ vectors and keeps those with $|\mathbf{k}+\mathbf{G}|$ inside the cutoff, sorted by length. This gives the plane-wave list and the kinetic energies. For the projectors it interpolates the radial table
+at $|\mathbf{k}+\mathbf{G}|$, multiplies by the real spherical harmonics, the phase factor of each atom position and the $(-i)^l$ factor, as QE does. The preconditioner $diag(H)$ and $diag(S)$ arrays follow from these projectors and the D and overlap matrices. The k-points themselves can come from the input, which may be given as a list, a path through the Brillouin zone, or from a full Monkhorst--Pack grid
+(currently without symmetry reduction). For example all 413 Al k-points of the test run were reproduced this way; the
+plane-wave order and kinetic energies are exact, and the projectors agree to $2\times10^{-16}$.
+
+$H$ applied to a wavefunction is the sum of three parts: the kinetic energy times the coefficients; the local potential, applied by placing the coefficients in the FFT grid through \code{nl}, transforming to real space, multiplying by the potential and transforming back; and
+the non-local part, the projectors times $D$ times the overlap of the projectors with the wavefunction. $S\ket{\psi}$ is the wavefunction plus the same projector term with the overlap matrix. The preconditioner is built from the diagonal arrays. Each slot of the batched Davidson holds the data of one k-point, and a group of k-points is loaded into the slots together.
+
+
+{\small
+\begin{longtable}{@{}p{0.36\textwidth}p{0.2\textwidth}p{0.38\textwidth}@{}}
+\toprule
+\textbf{Data} & \textbf{Shape} & \textbf{Role}\\
+\midrule
+\endhead
+\multicolumn{3}{@{}l}{\textbf{1 $\cdot$ Global, written once (root of \code{ham.h5})}}\\[2pt]
+\code{nspin nkstot nbnd npwx nkb nat nsp nhm nr1..3 nnr ngms okvan}, \code{omega alat at bg}
+  & scalars, $3\times3$ & sizes and cell; set every array dimension\\
+\code{vrs} & (nnr, nspin) & local potential on the smooth FFT grid; multiplied in real space\\
+\code{nl} & (ngms) & position of G vector number ig in the FFT array (places $\psi$ on the grid)\\
+\code{deeq}, \code{qq\_at} & (nhm,nhm,nat,nspin) & $D_{ij}$ and overlap integrals per atom (qq $=0$ for norm-conserving)\\
+\code{ityp nh ofsbeta} & (nat), (nsp), (nat) & projector bookkeeping: where the projectors of each atom start in \code{vkb}\\
+\midrule
+\multicolumn{3}{@{}l}{\textbf{2 $\cdot$ Setup for arbitrary k (dumper v2, group \code{setup})}}\\[2pt]
+\code{mill} & (3, ngms) & Miller indices of the G vectors, in the order of \code{nl}; the set of candidate G\\
+\code{tab}, \code{dq} & (nqx, nbetam, nsp) & radial $\beta(q)/\sqrt{\Omega}$ on a grid $q=(iq-1)\,dq$, $dq=0.01$ a.u.\\
+\code{tau indv nhtol nhtolm lmaxkb ecutwfc tpiba} & (3,nat), (nhm,nsp) & atom positions, $(l,m)$ of each projector, cutoff\\
+\midrule
+\multicolumn{3}{@{}l}{\textbf{3 $\cdot$ Per k-point (groups \code{k00001}, \ldots; only for \code{kmode='dump'} or tests)}}\\[2pt]
+\code{xk wk isk ngk} & (3,nkstot) \ldots & k-points of the run, weights, spin index, number of plane waves\\
+\code{igk g2kin h\_diag s\_diag vkb et} & (npw), (npw,nkb) & what qeToy now computes itself for any k; \code{et} is QE's result\\
+\code{evc hpsi spsi hnl} (optional) & (npw,nbnd) & QE's own $H\ket{\psi}$, $S\ket{\psi}$ on test vectors, used only by \code{qe\_hpsi\_test.x}\\
+\bottomrule
+\caption{Scheme of \texttt{ham.h5} content as produced by the dumper mini-app\label{tab:ham_h5_content}}
+\end{longtable}
+}
+

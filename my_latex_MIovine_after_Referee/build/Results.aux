@@ -1,0 +1,106 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\citation{nvidia_nsight}
+\citation{nisha_smallkernels}
+\@writefile{toc}{\contentsline {chapter}{\numberline {4}Results}{29}{chapter.4}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{sec:Results}{{4}{29}{Results}{chapter.4}{}}
+\citation{nvidia_nsight}
+\citation{nvidia_nvtx}
+\@writefile{lot}{\contentsline {table}{\numberline {4.1}{\ignorespaces Milestones information summary}}{30}{table.caption.16}\protected@file@percent }
+\newlabel{tab:milestonesinfo}{{4.1}{30}{Milestones information summary}{table.caption.16}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {4.1}cbToy mini-app results}{30}{section.4.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {4.2}{\ignorespaces Summary of the input data for the tests.}}{30}{table.caption.17}\protected@file@percent }
+\newlabel{tab:tests_summary}{{4.2}{30}{Summary of the input data for the tests}{table.caption.17}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.1.1}Kernel count analysis}{30}{subsection.4.1.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsubsection}{One k-point per group}{30}{section*.18}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {4.3}{\ignorespaces GPU kernel launches per k-point across milestones.}}{31}{table.caption.19}\protected@file@percent }
+\newlabel{tab:kernelaunches}{{4.3}{31}{GPU kernel launches per k-point across milestones}{table.caption.19}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {4.1}{\ignorespaces Old code (step A) Nsight system. 1 k-point per group. 7 ms windows. The \texttt  {cudaMemCpy} CUDA calls are observale in the \texttt  {cdiaghg()} call.}}{31}{figure.caption.20}\protected@file@percent }
+\newlabel{fig:old_code1}{{4.1}{31}{Old code (step A) Nsight system. 1 k-point per group. 7 ms windows. The \texttt {cudaMemCpy} CUDA calls are observale in the \texttt {cdiaghg()} call}{figure.caption.20}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {4.2}{\ignorespaces Old code (step A) Nsight system. 1 k-point per group. 1 ms windows. Several CUDA calls are observale in the \texttt  {cdiaghg()} call.}}{31}{figure.caption.20}\protected@file@percent }
+\newlabel{fig:old_code2}{{4.2}{31}{Old code (step A) Nsight system. 1 k-point per group. 1 ms windows. Several CUDA calls are observale in the \texttt {cdiaghg()} call}{figure.caption.20}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {4.3}{\ignorespaces Step B2 code - Nsight system. 1 k-point per group. 80 ms window. The \texttt  {cudaMemCpy} CUDA calls are observale in the \texttt  {cdiaghg()} call related to the jacobi batched diagonalizer.}}{32}{figure.caption.21}\protected@file@percent }
+\newlabel{fig:stepb1}{{4.3}{32}{Step B2 code - Nsight system. 1 k-point per group. 80 ms window. The \texttt {cudaMemCpy} CUDA calls are observale in the \texttt {cdiaghg()} call related to the jacobi batched diagonalizer}{figure.caption.21}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {4.4}{\ignorespaces Step B2 code - Nsight system. 1 k-point per group. 0.1 ms window. Several LAPACK tranformation kernel calls are observable \texttt  {cdiaghg()} call.}}{32}{figure.caption.22}\protected@file@percent }
+\newlabel{fig:stepb2}{{4.4}{32}{Step B2 code - Nsight system. 1 k-point per group. 0.1 ms window. Several LAPACK tranformation kernel calls are observable \texttt {cdiaghg()} call}{figure.caption.22}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {4.5}{\ignorespaces Step C2 code - Nsight system. 1 k-point per group. 2 ms window. Is is possible to observe many CUDA calls in the \texttt  {cdiaghg()} call. }}{33}{figure.caption.23}\protected@file@percent }
+\newlabel{fig:stepc2}{{4.5}{33}{Step C2 code - Nsight system. 1 k-point per group. 2 ms window. Is is possible to observe many CUDA calls in the \texttt {cdiaghg()} call}{figure.caption.23}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {4.6}{\ignorespaces Step C2 code - Nsight system. 1 k-point per group. 0.3 ms window. It is possible several CUDA kernels. }}{33}{figure.caption.23}\protected@file@percent }
+\newlabel{fig:stepc21}{{4.6}{33}{Step C2 code - Nsight system. 1 k-point per group. 0.3 ms window. It is possible several CUDA kernels}{figure.caption.23}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {4.7}{\ignorespaces Step D code - Nsight system. 1 k-point per group. 2 ms window. It is evident the presence of long waiting blocks in the $H\psi $ block.}}{33}{figure.caption.24}\protected@file@percent }
+\newlabel{fig:stepd}{{4.7}{33}{Step D code - Nsight system. 1 k-point per group. 2 ms window. It is evident the presence of long waiting blocks in the $H\psi $ block}{figure.caption.24}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {4.4}{\ignorespaces Breakdown per k-point (1 per group) across configurations and commits.}}{33}{table.caption.25}\protected@file@percent }
+\newlabel{tab:kpoint_breakdown}{{4.4}{33}{Breakdown per k-point (1 per group) across configurations and commits}{table.caption.25}{}}
+\citation{delugas_batched_ks_solvers_test}
+\@writefile{lot}{\contentsline {table}{\numberline {4.5}{\ignorespaces Comparison for \texttt  {1 k-pt/group} cases for steps D and E4}}{34}{table.caption.26}\protected@file@percent }
+\newlabel{tab:ncelldavid}{{4.5}{34}{Comparison for \texttt {1 k-pt/group} cases for steps D and E4}{table.caption.26}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.1.2}Multiple k-points per group }{34}{subsection.4.1.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {4.6}{\ignorespaces Launches per k-point for cases with more than 1 k-point per group.}}{35}{table.caption.27}\protected@file@percent }
+\newlabel{tab:kptmultik}{{4.6}{35}{Launches per k-point for cases with more than 1 k-point per group}{table.caption.27}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {4.7}{\ignorespaces Kernel launches per k-point and share for \texttt  {ncell 2, david 2, 4 k-pt/group}.}}{35}{table.caption.28}\protected@file@percent }
+\newlabel{tab:breakdown_ncell2_david2_nk4}{{4.7}{35}{Kernel launches per k-point and share for \texttt {ncell 2, david 2, 4 k-pt/group}}{table.caption.28}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {4.8}{\ignorespaces Kernel launches per k-point and share for \texttt  {ncell 3, david 2, 4 k-pt/group}.}}{35}{table.caption.29}\protected@file@percent }
+\newlabel{tab:breakdown_ncell3_david2_nk4}{{4.8}{35}{Kernel launches per k-point and share for \texttt {ncell 3, david 2, 4 k-pt/group}}{table.caption.29}{}}
+\@writefile{toc}{\contentsline {subsubsection}{Performance analysis and change to single thread per group}{36}{section*.30}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {4.9}{\ignorespaces Comparison across versions by number of $k$-points per group. The data are reported for two runs executed for each test case.}}{36}{table.caption.31}\protected@file@percent }
+\newlabel{tab:kpoints_per_group_versions}{{4.9}{36}{Comparison across versions by number of $k$-points per group. The data are reported for two runs executed for each test case}{table.caption.31}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {4.10}{\ignorespaces GPU occupancy (\texttt  {GPU busy \%}) across runs.}}{37}{table.caption.32}\protected@file@percent }
+\newlabel{tab:gpu_occupancy}{{4.10}{37}{GPU occupancy (\texttt {GPU busy \%}) across runs}{table.caption.32}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {4.11}{\ignorespaces Idle time share in gap duration ranges across runs.}}{37}{table.caption.33}\protected@file@percent }
+\newlabel{tab:idle_gaps}{{4.11}{37}{Idle time share in gap duration ranges across runs}{table.caption.33}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {4.8}{\ignorespaces v2.0 code version, \texttt  {nk\_batches} = 4, 44 k-points, 20 ms time window. The code profiling shows long and regular tasks in time.}}{38}{figure.caption.34}\protected@file@percent }
+\newlabel{fig:gaps_1.png}{{4.8}{38}{v2.0 code version, \texttt {nk\_batches} = 4, 44 k-points, 20 ms time window. The code profiling shows long and regular tasks in time}{figure.caption.34}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {4.9}{\ignorespaces v1.1 code version, \texttt  {nk\_batches} = 4, 44 k-points, 20 ms time window. The code profiling shows operations from different threads overlapping in time.}}{38}{figure.caption.34}\protected@file@percent }
+\newlabel{fig:gaps_2.png}{{4.9}{38}{v1.1 code version, \texttt {nk\_batches} = 4, 44 k-points, 20 ms time window. The code profiling shows operations from different threads overlapping in time}{figure.caption.34}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {4.2}qeToy mini-app results and validation}{38}{section.4.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {4.12}{\ignorespaces Steady-state time per k-point for \texttt  {qeToy}, Al norm-conserving, 413 k-points, \texttt  {david} 4 on a GB10.}}{38}{table.caption.35}\protected@file@percent }
+\newlabel{tab:tabqetoy1}{{4.12}{38}{Steady-state time per k-point for \code {qeToy}, Al norm-conserving, 413 k-points, \texttt {david} 4 on a GB10}{table.caption.35}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {4.13}{\ignorespaces GPU occupancy (\texttt  {GPU busy \%}) for \texttt  {qeToy}, Al norm-conserving.}}{39}{table.caption.36}\protected@file@percent }
+\newlabel{tab:gpu_occupancy_qetoy}{{4.13}{39}{GPU occupancy (\texttt {GPU busy \%}) for \code {qeToy}, Al norm-conserving}{table.caption.36}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {4.14}{\ignorespaces Idle time share in gap duration ranges for \texttt  {qeToy}, Al norm-conserving.}}{39}{table.caption.37}\protected@file@percent }
+\newlabel{tab:idle_gaps_qetoy}{{4.14}{39}{Idle time share in gap duration ranges for \code {qeToy}, Al norm-conserving}{table.caption.37}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {4.15}{\ignorespaces \texttt  {qeToy} time per k-point in seconds as a function of the number of slots and of \texttt  {david}, for each test system (values shown as before $\to $ after). The comparison is reported between the v2.0 and the Stage B milestones.}}{39}{table.caption.38}\protected@file@percent }
+\newlabel{tab:qetoyslotsdavid}{{4.15}{39}{\code {qeToy} time per k-point in seconds as a function of the number of slots and of \code {david}, for each test system (values shown as before $\to $ after). The comparison is reported between the v2.0 and the Stage B milestones}{table.caption.38}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.2.1}Results validation}{40}{subsection.4.2.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {4.16}{\ignorespaces Davidson time in seconds of \texttt  {pw.x} (CPU and GPU) and \texttt  {qeToy} (\texttt  {david}\,=\,2 and 4) on the test systems.}}{40}{table.caption.39}\protected@file@percent }
+\newlabel{tab:qetoyvspwx}{{4.16}{40}{Davidson time in seconds of \code {pw.x} (CPU and GPU) and \code {qeToy} (\code {david}\,=\,2 and 4) on the test systems}{table.caption.39}{}}
+\@setckpt{Results}{
+\setcounter{page}{41}
+\setcounter{equation}{0}
+\setcounter{enumi}{4}
+\setcounter{enumii}{0}
+\setcounter{enumiii}{0}
+\setcounter{enumiv}{0}
+\setcounter{footnote}{0}
+\setcounter{mpfootnote}{0}
+\setcounter{part}{0}
+\setcounter{chapter}{4}
+\setcounter{section}{2}
+\setcounter{subsection}{1}
+\setcounter{subsubsection}{0}
+\setcounter{paragraph}{0}
+\setcounter{subparagraph}{0}
+\setcounter{figure}{9}
+\setcounter{table}{16}
+\setcounter{caption@flags}{2}
+\setcounter{continuedfloat}{0}
+\setcounter{subfigure}{0}
+\setcounter{subtable}{0}
+\setcounter{lstnumber}{7}
+\setcounter{LT@tables}{1}
+\setcounter{LT@chunks}{2}
+\setcounter{parentequation}{0}
+\setcounter{FancyVerbLine}{0}
+\setcounter{@todonotes@numberoftodonotes}{0}
+\setcounter{NAT@ctr}{0}
+\setcounter{tcbbreakpart}{0}
+\setcounter{tcblayer}{0}
+\setcounter{tcolorbox@number}{0}
+\setcounter{section@level}{2}
+\setcounter{Item}{4}
+\setcounter{Hfootnote}{0}
+\setcounter{bookmark@seq@number}{32}
+\setcounter{lstlisting}{0}
+}

@@ -1,0 +1,134 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\citation{delugas_batched_ks_solvers_test}
+\citation{nvidia_dgxspark}
+\citation{nvidia_gv100}
+\citation{nvidia_hpcsdk}
+\citation{nisha_smallkernels}
+\@writefile{toc}{\contentsline {chapter}{\numberline {3}Methodologies and implementation}{15}{chapter.3}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\@writefile{toc}{\contentsline {section}{\numberline {3.1}Hardware and Software setup}{15}{section.3.1}\protected@file@percent }
+\citation{openacc27ref}
+\citation{openmp61}
+\@writefile{toc}{\contentsline {section}{\numberline {3.2}Synchronization strategy}{16}{section.3.2}\protected@file@percent }
+\newlabel{sec:Synchroniz_strategy}{{3.2}{16}{Synchronization strategy}{section.3.2}{}}
+\newlabel{lst:omp_loop}{{3.1}{16}{Nested loops in the main program}{lstlisting.3.1}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {3.1}{\ignorespaces Nested loops in the main program}}{16}{lstlisting.3.1}\protected@file@percent }
+\citation{nvidiacusolver}
+\@writefile{toc}{\contentsline {section}{\numberline {3.3}cuSOLVER eigenvalue problem}{17}{section.3.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3.1}Diagonalization steps}{17}{subsection.3.3.1}\protected@file@percent }
+\newlabel{eq:gen_eig}{{3.1}{17}{Diagonalization steps}{equation.3.3.1}{}}
+\newlabel{eq:cholesky}{{3.2}{17}{Diagonalization steps}{equation.3.3.2}{}}
+\citation{ghojogh2019eigenvalue}
+\citation{nvidiahpcsdk}
+\citation{ks_solver_cb_first}
+\citation{nvidia_cublas}
+\citation{ks_solver_cb_first}
+\newlabel{eq:std_eig}{{3.4}{18}{Diagonalization steps}{equation.3.3.4}{}}
+\newlabel{eq:back_transform}{{3.5}{18}{Diagonalization steps}{equation.3.3.5}{}}
+\@writefile{toc}{\contentsline {subsubsection}{Code implementation}{18}{section*.11}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Step 1: Cholesky factorization.}{18}{section*.12}\protected@file@percent }
+\newlabel{lst:cholesky}{{3.2}{18}{First diagonalization step - Cholesky factorization}{lstlisting.3.2}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {3.2}{\ignorespaces First diagonalization step - Cholesky factorization}}{18}{lstlisting.3.2}\protected@file@percent }
+\citation{nvidiacusolver}
+\citation{gfortran_transfer}
+\citation{nvidiacusolver}
+\citation{ks_solver_cb_first}
+\citation{nvidiacuda1292release}
+\citation{nvidiacusolver}
+\citation{ks_solver_cb_first}
+\@writefile{toc}{\contentsline {paragraph}{Step 2: Triangular transformation.}{19}{section*.13}\protected@file@percent }
+\newlabel{lst:triangtransform}{{3.3}{19}{Second diagonalization step - Triangular transformation}{lstlisting.3.3}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {3.3}{\ignorespaces Second diagonalization step - Triangular transformation}}{19}{lstlisting.3.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Step 3: Eigenvalue problem.}{19}{section*.14}\protected@file@percent }
+\newlabel{lst:diagred}{{3.4}{19}{Third diagonalization step - Diagonalization of reduced matrices}{lstlisting.3.4}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {3.4}{\ignorespaces Third diagonalization step - Diagonalization of reduced matrices}}{19}{lstlisting.3.4}\protected@file@percent }
+\newlabel{lst:diagjacobi}{{3.5}{19}{Third diagonalization step - Diagonalization of reduced matrices with Jacobi NVIDIA API}{lstlisting.3.5}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {3.5}{\ignorespaces Third diagonalization step - Diagonalization of reduced matrices with Jacobi NVIDIA API}}{19}{lstlisting.3.5}\protected@file@percent }
+\citation{ks_solver_cb_first}
+\citation{openacc27ref}
+\citation{openacc27ref}
+\citation{openacc27ref}
+\@writefile{toc}{\contentsline {paragraph}{Step 4: Back-transformation.}{20}{section*.15}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3.2}Diagonalization calls in the Davidson method implementation}{20}{subsection.3.3.2}\protected@file@percent }
+\newlabel{sec:diag_call_ceg}{{3.3.2}{20}{Diagonalization calls in the Davidson method implementation}{subsection.3.3.2}{}}
+\newlabel{lst:diaghginit}{{3.6}{20}{\texttt {diaghg()} call in the initial part of Davidson method}{lstlisting.3.6}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {3.6}{\ignorespaces \texttt  {diaghg()} call in the initial part of Davidson method}}{20}{lstlisting.3.6}\protected@file@percent }
+\citation{ks_solver_cb_first}
+\citation{horn2012matrix}
+\citation{ks_solver_cb_first}
+\citation{nvidia_cublas}
+\citation{nvidiahpcsdk}
+\citation{nvidiahpcsdk}
+\citation{openacc27ref}
+\@writefile{toc}{\contentsline {section}{\numberline {3.4}cuBLAS Zgemm matrix multiplication}{21}{section.3.4}\protected@file@percent }
+\citation{openacc27ref}
+\citation{ks_solver_cb_first}
+\newlabel{lst:zgemminit}{{3.7}{22}{Batched cublas Zgemm kernel call in the initial part of Davidson method}{lstlisting.3.7}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {3.7}{\ignorespaces Batched cublas Zgemm kernel call in the initial part of Davidson method}}{22}{lstlisting.3.7}\protected@file@percent }
+\citation{nvidia_cufft}
+\citation{ks_solver_cb_first}
+\citation{ks_solver_cb_first}
+\@writefile{toc}{\contentsline {section}{\numberline {3.5}cuFFT Fast Fourier Transform}{23}{section.3.5}\protected@file@percent }
+\newlabel{sec:cufft}{{3.5}{23}{cuFFT Fast Fourier Transform}{section.3.5}{}}
+\newlabel{lst:cufftinit}{{3.8}{23}{3D FFT plans initialization in the main program}{lstlisting.3.8}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {3.8}{\ignorespaces 3D FFT plans initialization in the main program}}{23}{lstlisting.3.8}\protected@file@percent }
+\citation{openacc27ref}
+\citation{ks_solver_cb_v1}
+\newlabel{lst:myhpsi}{{3.9}{24}{\texttt {my\_h\_psi\_batched} snippet}{lstlisting.3.9}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {3.9}{\ignorespaces \texttt  {my\_h\_psi\_batched} snippet}}{24}{lstlisting.3.9}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {3.6}Improvements and further batching changes}{24}{section.3.6}\protected@file@percent }
+\newlabel{sec:improv}{{3.6}{24}{Improvements and further batching changes}{section.3.6}{}}
+\citation{ks_solver_cb_v1}
+\newlabel{lst:improvediagit}{{3.10}{25}{Padding and arrays copy improvement in the iterative part of \texttt {cegterg()}}{lstlisting.3.10}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {3.10}{\ignorespaces Padding and arrays copy improvement in the iterative part of \texttt  {cegterg()}}}{25}{lstlisting.3.10}\protected@file@percent }
+\newlabel{lst:hpsiiterfinal}{{3.11}{25}{Updated version of \texttt {my\_h\_psi\_batched\_iter()} (simplified)}{lstlisting.3.11}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {3.11}{\ignorespaces Updated version of \texttt  {my\_h\_psi\_batched\_iter()} (simplified)}}{25}{lstlisting.3.11}\protected@file@percent }
+\citation{ks_solver_cb_v1}
+\citation{ks_solver_cb_single}
+\@writefile{toc}{\contentsline {section}{\numberline {3.7}Conversion from multi-thread to single-thread structure}{26}{section.3.7}\protected@file@percent }
+\newlabel{sec:convers}{{3.7}{26}{Conversion from multi-thread to single-thread structure}{section.3.7}{}}
+\newlabel{lst:cegtergfinal}{{3.12}{26}{\texttt {cegterg()} call for single-thread code structure}{lstlisting.3.12}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {3.12}{\ignorespaces \texttt  {cegterg()} call for single-thread code structure}}{26}{lstlisting.3.12}\protected@file@percent }
+\citation{ks_solver_stageb}
+\@writefile{toc}{\contentsline {section}{\numberline {3.8}Batching applied to single-thread structure}{27}{section.3.8}\protected@file@percent }
+\newlabel{sec:batchingimprov}{{3.8}{27}{Batching applied to single-thread structure}{section.3.8}{}}
+\@setckpt{Methodology}{
+\setcounter{page}{28}
+\setcounter{equation}{5}
+\setcounter{enumi}{4}
+\setcounter{enumii}{0}
+\setcounter{enumiii}{0}
+\setcounter{enumiv}{0}
+\setcounter{footnote}{0}
+\setcounter{mpfootnote}{0}
+\setcounter{part}{0}
+\setcounter{chapter}{3}
+\setcounter{section}{8}
+\setcounter{subsection}{0}
+\setcounter{subsubsection}{0}
+\setcounter{paragraph}{0}
+\setcounter{subparagraph}{0}
+\setcounter{figure}{0}
+\setcounter{table}{0}
+\setcounter{caption@flags}{0}
+\setcounter{continuedfloat}{0}
+\setcounter{subfigure}{0}
+\setcounter{subtable}{0}
+\setcounter{lstnumber}{7}
+\setcounter{LT@tables}{1}
+\setcounter{LT@chunks}{2}
+\setcounter{parentequation}{0}
+\setcounter{FancyVerbLine}{0}
+\setcounter{@todonotes@numberoftodonotes}{0}
+\setcounter{NAT@ctr}{0}
+\setcounter{tcbbreakpart}{0}
+\setcounter{tcblayer}{0}
+\setcounter{tcolorbox@number}{0}
+\setcounter{section@level}{1}
+\setcounter{Item}{4}
+\setcounter{Hfootnote}{0}
+\setcounter{bookmark@seq@number}{26}
+\setcounter{lstlisting}{12}
+}
